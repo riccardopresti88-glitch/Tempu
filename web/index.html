@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1320">
+<title>Tempu</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  :root{--bg:#0d1320;--card:#151d2e;--line:#24304a;--txt:#e8edf6;--mut:#8a97b0;--acc:#ff5a3c;--sky:#78aaff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:16px 16px 40px;max-width:560px;margin-inline:auto}
+  header{display:flex;align-items:baseline;justify-content:space-between;margin:4px 0 14px}
+  h1{font-size:26px;margin:0;letter-spacing:.5px}
+  h1 span{color:var(--sky)}
+  .mut{color:var(--mut);font-size:13px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:14px}
+  .card h2{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--mut);margin:0 0 10px;font-weight:600}
+  #testo p{margin:0 0 8px}
+  #testo strong{color:var(--sky)}
+  .sat{position:relative;border-radius:12px;overflow:hidden;background:#000}
+  .sat img{display:block;width:100%;height:auto;image-rendering:auto}
+  .badge{position:absolute;top:8px;left:8px;background:#000a;padding:3px 9px;border-radius:99px;font-size:13px;font-weight:600}
+  .badge.prev{background:#78aaffcc;color:#04101f}
+  input[type=range]{width:100%;margin:12px 0 4px;accent-color:var(--sky)}
+  .row{display:flex;gap:8px;align-items:center}
+  button{background:var(--line);color:var(--txt);border:0;border-radius:10px;padding:8px 14px;font-size:15px}
+  .serie{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .serie div{background:#0f1626;border-radius:10px;padding:8px;font-size:13px}
+  .serie b{display:block;font-size:15px}
+  .bar{height:5px;border-radius:3px;background:var(--line);margin-top:6px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--sky)}
+  .ore{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+  .ora{flex:0 0 64px;background:#0f1626;border-radius:10px;padding:8px 4px;text-align:center;font-size:12px;scroll-snap-align:start}
+  .ora b{display:block;font-size:17px;margin:2px 0}
+  .giorno{flex:0 0 auto;writing-mode:vertical-rl;transform:rotate(180deg);font-size:11px;color:var(--mut);text-transform:uppercase}
+  #err{display:none;color:#ffb4a6}
+</style>
+</head>
+<body>
+<header>
+  <h1>Tem<span>pu</span></h1>
+  <div class="mut" id="agg">…</div>
+</header>
+
+<p id="err" class="card"></p>
+
+<section class="card">
+  <h2 id="titoloIA">Previsione</h2>
+  <div id="testo" class="mut">Caricamento…</div>
+</section>
+
+<section class="card">
+  <h2>Satellite · le nubi si muovono</h2>
+  <div class="sat"><img id="frame" alt="Immagine satellitare infrarossa attorno a Rovereto"><span class="badge" id="badge"></span></div>
+  <input type="range" id="slider" min="0" max="0" value="0" aria-label="Scorri il tempo">
+  <div class="row"><button id="play">⏸ Pausa</button><span class="mut" id="moto"></span></div>
+  <p class="mut" style="margin:8px 0 0">Bianco = nubi · azzurro = nubi alte e fredde · cerchio = la tua zona. Dopo “ora” è la proiezione calcolata sul moto reale.</p>
+</section>
+
+<section class="card">
+  <h2>Sopra di te</h2>
+  <div class="serie" id="serie"></div>
+</section>
+
+<section class="card">
+  <h2>Ora per ora · dati grezzi</h2>
+  <div class="ore" id="ore"></div>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+function md(t){
+  const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  return esc(t).split(/\n+/).filter(Boolean).map(r =>
+    '<p>' + r.replace(/^[-*]\s+/, '').replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>') + '</p>').join('');
+}
+let frames = [], idx = 0, timer = null;
+function show(i){
+  idx = i; const f = frames[i]; $('frame').src = f.src; $('slider').value = i;
+  const b = $('badge'); b.textContent = (f.tipo === 'previsto' ? 'previsto ' : '') + f.ora;
+  b.className = 'badge' + (f.tipo === 'previsto' ? ' prev' : '');
+}
+function play(){ timer = setInterval(() => show((idx + 1) % frames.length), 450); $('play').textContent = '⏸ Pausa'; }
+function stop(){ clearInterval(timer); timer = null; $('play').textContent = '▶ Play'; }
+$('play').onclick = () => timer ? stop() : play();
+$('slider').oninput = e => { stop(); show(+e.target.value); };
+
+fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
+  const agg = new Date(d.aggiornato);
+  $('agg').textContent = d.luogo + ' · ' + agg.toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'});
+  $('titoloIA').textContent = d.ia ? 'Previsione dell\'IA' : 'Previsione';
+  $('testo').className = ''; $('testo').innerHTML = md(d.testo);
+  $('moto').textContent = 'Nubi da ' + d.moto_nubi.arrivano_da + ' a ~' + d.moto_nubi.kmh + ' km/h';
+
+  frames = d.frames; frames.forEach(f => { const i = new Image(); i.src = f.src; });
+  $('slider').max = frames.length - 1;
+  show(frames.findLastIndex ? frames.findLastIndex(f => f.tipo === 'osservato') : 0); play();
+
+  $('serie').innerHTML = d.sopra_di_te.map(s => `<div><span class="mut">${s.etichetta} · ${s.ora}</span><b>${s.copertura}%</b>${s.stato}<div class="bar"><i style="width:${s.copertura}%"></i></div></div>`).join('');
+
+  const giorni = {}; let html = '';
+  d.ore.forEach(o => {
+    if (!giorni[o.giorno]) { giorni[o.giorno] = 1;
+      html += `<div class="giorno">${new Date(o.giorno + 'T12:00').toLocaleDateString('it-IT', {weekday:'long'})}</div>`; }
+    const ic = o.nubi > 80 ? '☁️' : o.nubi > 40 ? '⛅' : o.nubi > 15 ? '🌤️' : (+o.ora.slice(0,2) >= 7 && +o.ora.slice(0,2) <= 17 ? '☀️' : '🌙');
+    html += `<div class="ora">${o.ora}<b>${Math.round(o.t)}°</b>${ic}<div class="mut">${Math.round(o.vento)} km/h</div><div class="mut">${o.ur}%</div></div>`;
+  });
+  $('ore').innerHTML = html || '<span class="mut">Non disponibili</span>';
+}).catch(e => { $('err').style.display = 'block'; $('err').textContent = 'Dati non ancora pronti: riprova tra qualche minuto.'; });
+</script>
+</body>
+</html>
