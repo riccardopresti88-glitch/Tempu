@@ -89,29 +89,86 @@ def _get_map(layer: str, when: dt.datetime) -> np.ndarray | None:
     return a
 
 
+def _periodo_min(p: str) -> int:
+    import re
+    m = re.fullmatch(r"PT(?:(\d+)H)?(?:(\d+)M)?", p.strip())
+    if not m:
+        return 15
+    return int(m.group(1) or 0) * 60 + int(m.group(2) or 0) or 15
+
+
+def _iso(t: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(t.strip().replace("Z", "+00:00")).astimezone(dt.timezone.utc)
+
+
+def tempi_disponibili(layer: str) -> list[dt.datetime]:
+    """Chiede al server quali orari ha davvero (il Meteosat nuovo va ogni 10 min, il vecchio ogni 15)."""
+    import xml.etree.ElementTree as ET
+    ns, nome = layer.split(":", 1)
+    r = requests.get(f"https://view.eumetsat.int/geoserver/{ns}/{nome}/ows",
+                     params={"service": "WMS", "version": "1.3.0", "request": "GetCapabilities"},
+                     headers=UA, timeout=60)
+    r.raise_for_status()
+    root = ET.fromstring(r.content)
+    limite = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=4)
+    tempi: set[dt.datetime] = set()
+    for el in root.iter():
+        if el.tag.split("}")[-1] != "Dimension" or el.get("name", "").lower() != "time" or not el.text:
+            continue
+        for pezzo in el.text.strip().split(","):
+            pezzo = pezzo.strip()
+            if not pezzo:
+                continue
+            if "/" in pezzo:
+                inizio, fine, per = (pezzo.split("/") + ["PT15M"])[:3]
+                t, t0, passo = _iso(fine), _iso(inizio), dt.timedelta(minutes=_periodo_min(per))
+                while t >= max(t0, limite):
+                    tempi.add(t)
+                    t -= passo
+            else:
+                t = _iso(pezzo)
+                if t >= limite:
+                    tempi.add(t)
+    return sorted(tempi)
+
+
+def _scegli(tempi: list[dt.datetime]) -> list[dt.datetime]:
+    """Ultimi orari con passo regolare di almeno 10 minuti, fino a ~2 ore."""
+    scelti = [tempi[-1]]
+    for t in reversed(tempi[:-1]):
+        if (scelti[-1] - t).total_seconds() >= 9.5 * 60:
+            scelti.append(t)
+        if len(scelti) >= 12 or (scelti[0] - scelti[-1]).total_seconds() >= 7200:
+            break
+    return list(reversed(scelti))
+
+
 def scarica_satellite() -> tuple[str, list[dt.datetime], list[np.ndarray]]:
-    now = dt.datetime.now(dt.timezone.utc)
-    # le immagini arrivano con 20-40 minuti di ritardo
-    base = now.replace(second=0, microsecond=0)
-    base -= dt.timedelta(minutes=base.minute % PASSO_MIN)
+    global PASSO_MIN
     for layer in LAYERS:
         log(f"Satellite: provo {layer}")
+        try:
+            disponibili = tempi_disponibili(layer)
+        except Exception as e:
+            avviso(f"Tempu satellite: orari di {layer} non letti ({type(e).__name__})")
+            disponibili = []
+        if not disponibili:
+            continue
+        candidati = _scegli(disponibili)
         tempi, frames = [], []
-        t = base
-        tentativi = 0
-        while len(frames) < N_PASSATE and tentativi < N_PASSATE + 8:
+        for t in reversed(candidati):  # dal più recente: se manca, lo salto
             a = _get_map(layer, t)
             if a is not None:
                 tempi.append(t)
                 frames.append(a)
-            elif not frames and tentativi > 6:
-                break
-            t -= dt.timedelta(minutes=PASSO_MIN)
-            tentativi += 1
         if len(frames) >= 3:
             tempi.reverse()
             frames.reverse()
-            log(f"  ok: {len(frames)} immagini, l'ultima delle {tempi[-1]:%H:%M} UTC")
+            passi = [(b - a).total_seconds() / 60 for a, b in zip(tempi, tempi[1:])]
+            PASSO_MIN = max(5, int(round(float(np.median(passi)) / 5) * 5))
+            ritardo = (dt.datetime.now(dt.timezone.utc) - tempi[-1]).total_seconds() / 60
+            print(f"::notice::Tempu satellite: {layer}, {len(frames)} immagini ogni {PASSO_MIN} min, "
+                  f"ultima {tempi[-1]:%H:%M} UTC ({ritardo:.0f} min fa)", flush=True)
             return layer, tempi, frames
     raise RuntimeError("Nessuna immagine satellitare disponibile")
 
@@ -384,7 +441,7 @@ def main():
 
     serie = []
     for minuti, campo in [(0, passate[-1])] + [
-        (m, futuro[m // PASSO_MIN - 1]) for m in (30, 60, 90, 120, 180)
+        (m, futuro[min(futuro.shape[0], round(m / PASSO_MIN)) - 1]) for m in (30, 60, 90, 120, 180)
     ]:
         s = stato_zona(campo)
         t = (ultimo + dt.timedelta(minutes=minuti)).astimezone(roma)
@@ -395,7 +452,7 @@ def main():
 
     h = dati_grezzi()
 
-    i1 = 60 // PASSO_MIN - 1
+    i1 = min(futuro.shape[0], round(60 / PASSO_MIN)) - 1
     i3 = futuro.shape[0] - 1
     allegati = [out / "img" / f"p{len(passate) - 1}.png", out / "img" / f"f{i1}.png", out / "img" / f"f{i3}.png"]
     contesto = PROMPT.format(
@@ -422,7 +479,8 @@ def main():
     dati = {
         "luogo": LUOGO,
         "aggiornato": adesso.isoformat(timespec="minutes"),
-        "satellite": {"layer": layer, "ultima": ultimo.astimezone(roma).strftime("%H:%M")},
+        "satellite": {"layer": layer, "ultima": ultimo.astimezone(roma).strftime("%H:%M"),
+                      "ultima_iso": ultimo.isoformat(timespec="minutes"), "passo_min": PASSO_MIN},
         "moto_nubi": vento,
         "sopra_di_te": serie,
         "testo": testo,

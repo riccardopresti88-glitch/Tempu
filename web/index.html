@@ -107,6 +107,10 @@ fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   $('titoloIA').textContent = d.ia ? 'Previsione dell\'IA' : 'Previsione';
   $('testo').className = ''; $('testo').innerHTML = md(d.testo);
   $('moto').textContent = 'Nubi da ' + d.moto_nubi.arrivano_da + ' a ~' + d.moto_nubi.kmh + ' km/h';
+  if (d.satellite.ultima_iso) {
+    const rit = Math.round((Date.now() - new Date(d.satellite.ultima_iso)) / 60000);
+    if (rit > 75) $('moto').textContent += ' · ⚠️ satellite in ritardo (ultima immagine ' + d.satellite.ultima + ')';
+  }
 
   frames = d.frames; frames.forEach(f => { const i = new Image(); i.src = f.src; });
   $('slider').max = frames.length - 1;
