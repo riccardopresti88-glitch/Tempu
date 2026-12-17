@@ -253,30 +253,54 @@ def tabella_per_ia(h: dict) -> str:
 
 
 # ------------------------------------------------------------------------ IA
-def chiedi_ia(contesto: str, immagini: list[Path]) -> str | None:
+def avviso(msg: str):
+    # compare come annotazione nella pagina Actions di GitHub (pubblica, senza la chiave)
+    print(f"::warning::{msg}", flush=True)
+    log(msg)
+
+
+MODELLI = [m for m in [GEMINI_MODEL, "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-lite-latest"] if m]
+
+
+def chiedi_ia(contesto: str, immagini: list[Path]) -> tuple[str | None, str | None, str | None]:
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
-        log("Nessuna GEMINI_API_KEY: salto l'IA")
-        return None
+        avviso("Tempu: GEMINI_API_KEY non trovata nei Secrets della repo")
+        return None, None, "chiave mancante"
     parti = [{"text": contesto}]
     for p in immagini:
         parti.append({"inline_data": {"mime_type": "image/png",
                                       "data": base64.b64encode(p.read_bytes()).decode()}})
-    try:
-        r = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent",
-            headers={"x-goog-api-key": key, "Content-Type": "application/json"},
-            json={"contents": [{"parts": parti}],
-                  "generationConfig": {"temperature": 0.3, "maxOutputTokens": 2048}},
-            timeout=120,
-        )
-        r.raise_for_status()
-        cand = r.json()["candidates"][0]["content"]["parts"]
-        testo = "".join(p.get("text", "") for p in cand).strip()
-        return testo or None
-    except Exception as e:
-        log("IA non disponibile:", e)
-        return None
+    errore = None
+    for modello in dict.fromkeys(MODELLI):
+        try:
+            r = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{modello}:generateContent",
+                headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+                json={"contents": [{"parts": parti}],
+                      "generationConfig": {"temperature": 0.3, "maxOutputTokens": 4096}},
+                timeout=120,
+            )
+            if r.status_code != 200:
+                try:
+                    msg = r.json().get("error", {}).get("message", "")[:200]
+                except Exception:
+                    msg = r.text[:200]
+                errore = f"{modello}: HTTP {r.status_code} {msg}".replace(key, "***")
+                avviso("Tempu IA: " + errore)
+                if r.status_code in (400, 401, 403) and "API key" in msg:
+                    break  # chiave sbagliata: inutile provare altri modelli
+                continue
+            cand = r.json().get("candidates", [])
+            testo = "".join(p.get("text", "") for p in cand[0]["content"]["parts"]).strip() if cand else ""
+            if testo:
+                return testo, modello, None
+            errore = f"{modello}: risposta vuota"
+            avviso("Tempu IA: " + errore)
+        except Exception as e:
+            errore = f"{modello}: {type(e).__name__}"
+            avviso("Tempu IA: " + errore)
+    return None, None, errore
 
 
 PROMPT = """Sei il meteorologo personale di una persona che vive a {luogo} (Trentino, Vallagarina, 200 m s.l.m., fondovalle dell'Adige).
@@ -314,7 +338,7 @@ def senza_ia(serie: list[dict], h: dict | None) -> str:
             righe.append("**Pressione** in calo: tempo in peggioramento.")
         elif trend > 2:
             righe.append("**Pressione** in aumento: tempo in miglioramento.")
-    righe.append("(Testo automatico: aggiungi GEMINI_API_KEY nei Secrets per il commento dell'IA.)")
+    righe.append("(Testo automatico: l'IA non ha risposto questa volta.)")
     return "\n".join(righe)
 
 
@@ -380,8 +404,7 @@ def main():
         serie="\n".join(f"- {s['ora']} ({s['etichetta']}): {s['copertura']}% coperto, {s['nubi_alte_fredde']}% nubi alte fredde" for s in serie),
         tabella=tabella_per_ia(h) if h else "(non disponibili: basati solo sul satellite)",
     )
-    testo = chiedi_ia(contesto, allegati)
-    fonte_ia = GEMINI_MODEL if testo else None
+    testo, fonte_ia, errore_ia = chiedi_ia(contesto, allegati)
     if not testo:
         testo = senza_ia(serie, h)
 
@@ -404,6 +427,7 @@ def main():
         "sopra_di_te": serie,
         "testo": testo,
         "ia": fonte_ia,
+        "errore_ia": errore_ia,
         "frames": frame_info,
         "ore": domani,
     }
