@@ -14,3 +14,5 @@ Ogni mezz'ora GitHub (gratis, repo pubblica):
 - **Settings → Secrets and variables → Actions → New repository secret**: nome `GEMINI_API_KEY`, valore = la chiave gratuita presa da aistudio.google.com. Senza chiave l'app funziona lo stesso, con un testo automatico.
 
 Per cambiare luogo: variabili `TEMPU_LUOGO`, `TEMPU_LAT`, `TEMPU_LON` in `tempu/run.py`.
+
+Pagina: https://riccardopresti88-glitch.github.io/Tempu/
