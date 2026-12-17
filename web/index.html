@@ -43,7 +43,7 @@
 <body>
 <header>
   <h1>Tem<span>pu</span></h1>
-  <div class="mut" id="agg">…</div>
+  <div style="display:flex;gap:10px;align-items:center"><span class="mut" id="agg">…</span><button id="ricarica" aria-label="Aggiorna" style="padding:6px 10px">↻</button></div>
 </header>
 <button id="installa" style="display:none;width:100%;margin-bottom:14px;background:var(--sky);color:#04101f;font-weight:700">📲 Installa Tempu sul telefono</button>
 
@@ -90,8 +90,10 @@ function stop(){ clearInterval(timer); timer = null; $('play').textContent = '�
 $('play').onclick = () => timer ? stop() : play();
 $('slider').oninput = e => { stop(); show(+e.target.value); };
 
+$('ricarica').onclick = () => location.reload();
 // ---- web app installabile
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => r.update());
+navigator.serviceWorker && navigator.serviceWorker.addEventListener('controllerchange', () => { if (!window._ricaricata) { window._ricaricata = 1; location.reload(); } });
 let invito = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); invito = e; $('installa').style.display = 'block'; });
 $('installa').onclick = async () => { if (!invito) return; invito.prompt(); await invito.userChoice; invito = null; $('installa').style.display = 'none'; };
@@ -112,7 +114,7 @@ fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
     if (rit > 75) $('moto').textContent += ' · ⚠️ satellite in ritardo (ultima immagine ' + d.satellite.ultima + ')';
   }
 
-  frames = d.frames; frames.forEach(f => { const i = new Image(); i.src = f.src; });
+  frames = d.frames.map(f => ({...f, src: f.src + '?' + encodeURIComponent(d.aggiornato)})); frames.forEach(f => { const i = new Image(); i.src = f.src; });
   $('slider').max = frames.length - 1;
   show(frames.findLastIndex ? frames.findLastIndex(f => f.tipo === 'osservato') : 0); play();
 
