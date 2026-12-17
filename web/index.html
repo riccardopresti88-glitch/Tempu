@@ -102,7 +102,8 @@ const caricato = Date.now();
 
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   const agg = new Date(d.aggiornato);
-  $('agg').textContent = d.luogo + ' · ' + agg.toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'});
+  const min = Math.round((Date.now() - agg) / 60000);
+  $('agg').textContent = d.luogo + ' · ' + (min < 60 ? 'aggiornato ' + min + ' min fa' : 'aggiornato alle ' + agg.toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'}));
   $('titoloIA').textContent = d.ia ? 'Previsione dell\'IA' : 'Previsione';
   $('testo').className = ''; $('testo').innerHTML = md(d.testo);
   $('moto').textContent = 'Nubi da ' + d.moto_nubi.arrivano_da + ' a ~' + d.moto_nubi.kmh + ' km/h';

@@ -2,19 +2,20 @@ name: Aggiorna meteo
 
 on:
   schedule:
-    - cron: "7,37 * * * *"   # ogni mezz'ora
+    - cron: "7,37 * * * *"   # riserva: GitHub spesso salta questi orari
   workflow_dispatch:          # pulsante "Run workflow"
   push:
     branches: [main]
 
 permissions:
+  actions: write
   contents: read
   pages: write
   id-token: write
 
 concurrency:
   group: tempu
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   previsione:
@@ -46,3 +47,16 @@ jobs:
       - id: deploy
         if: steps.primo.outcome == 'failure'
         uses: actions/deploy-pages@v4
+
+  # Il "cron" di GitHub è inaffidabile (a volte passa ore senza partire).
+  # Quindi ogni giro, dopo ~25 minuti, fa ripartire da solo il giro successivo.
+  prossimo-giro:
+    needs: previsione
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - run: sleep 1500
+      - run: gh workflow run meteo.yml --ref main --repo ${{ github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
