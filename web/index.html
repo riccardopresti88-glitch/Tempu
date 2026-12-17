@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#0d1320">
 <title>Tempu</title>
 <link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
 <style>
   :root{--bg:#0d1320;--card:#151d2e;--line:#24304a;--txt:#e8edf6;--mut:#8a97b0;--acc:#ff5a3c;--sky:#78aaff}
   *{box-sizing:border-box}
@@ -42,6 +45,7 @@
   <h1>Tem<span>pu</span></h1>
   <div class="mut" id="agg">…</div>
 </header>
+<button id="installa" style="display:none;width:100%;margin-bottom:14px;background:var(--sky);color:#04101f;font-weight:700">📲 Installa Tempu sul telefono</button>
 
 <p id="err" class="card"></p>
 
@@ -85,6 +89,16 @@ function play(){ timer = setInterval(() => show((idx + 1) % frames.length), 450)
 function stop(){ clearInterval(timer); timer = null; $('play').textContent = '▶ Play'; }
 $('play').onclick = () => timer ? stop() : play();
 $('slider').oninput = e => { stop(); show(+e.target.value); };
+
+// ---- web app installabile
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+let invito = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); invito = e; $('installa').style.display = 'block'; });
+$('installa').onclick = async () => { if (!invito) return; invito.prompt(); await invito.userChoice; invito = null; $('installa').style.display = 'none'; };
+window.addEventListener('appinstalled', () => $('installa').style.display = 'none');
+// quando torni sull'app, ricarico i dati nuovi
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - caricato > 10 * 60 * 1000) location.reload(); });
+const caricato = Date.now();
 
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   const agg = new Date(d.aggiornato);

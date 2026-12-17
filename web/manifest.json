@@ -1,1 +1,16 @@
-{"name":"Tempu","short_name":"Tempu","start_url":".","display":"standalone","background_color":"#0d1320","theme_color":"#0d1320","lang":"it"}
+{
+  "name": "Tempu - meteo dal satellite",
+  "short_name": "Tempu",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d1320",
+  "theme_color": "#0d1320",
+  "lang": "it",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
