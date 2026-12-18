@@ -1,0 +1,87 @@
+name: App Android (APK)
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "android-build/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Prepara i file dell'app e il modello del corpo
+        run: |
+          mkdir -p www/mp/wasm
+          cp -r app/* www/
+          npm pack @mediapipe/tasks-vision@0.10.14 --silent
+          tar xzf mediapipe-tasks-vision-0.10.14.tgz
+          cp package/vision_bundle.mjs www/mp/
+          cp package/wasm/* www/mp/wasm/
+          curl -fsSL -o www/mp/pose_landmarker_full.task \
+            https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
+
+      - name: Crea il progetto Android (Capacitor)
+        run: |
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund @capacitor/core@6.2.0 @capacitor/cli@6.2.0 @capacitor/android@6.2.0
+          cat > capacitor.config.json <<'JSON'
+          {
+            "appId": "it.rik.forma",
+            "appName": "Forma",
+            "webDir": "www",
+            "android": { "backgroundColor": "#101418" }
+          }
+          JSON
+          npx cap add android
+          npx cap sync android
+
+      - name: Permesso fotocamera, icona, versione
+        run: |
+          command -v convert >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick >/dev/null)
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n\n    <application#' $M
+          grep -n "CAMERA" $M
+          # icona: la stessa della web app
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            dir=android/app/src/main/res/mipmap-${d%%:*}; s=${d##*:}
+            convert app/icon-512.png -resize ${s}x${s} $dir/ic_launcher.png
+            cp $dir/ic_launcher.png $dir/ic_launcher_round.png
+            convert app/icon-512.png -resize ${s}x${s} $dir/ic_launcher_foreground.png
+          done
+          # numero di versione che sale a ogni build (così Android accetta l'aggiornamento)
+          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -n "version" android/app/build.gradle
+
+      - name: Compila l'APK
+        run: |
+          mkdir -p ~/.android && cp android-build/debug.keystore ~/.android/debug.keystore
+          cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon -q
+          cp app/build/outputs/apk/debug/app-debug.apk ../Forma.apk
+          ls -la ../Forma.apk
+
+      - name: Pubblica l'APK da scaricare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete forma --yes --cleanup-tag 2>/dev/null || true
+          gh release create forma Forma.apk --title "Forma (app Android)" \
+            --notes "Scarica Forma.apk dal telefono e aprila per installarla. Versione 1.${{ github.run_number }}." --latest

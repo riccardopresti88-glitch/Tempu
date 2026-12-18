@@ -44,12 +44,13 @@ function caricaProfilo() {
   const p = profilo();
   $('altezza').value = p.altezza || '';
   $('sesso').value = p.sesso || 'M';
+  $('chiave').value = p.chiave || '';
   $('primaVolta').hidden = !!p.altezza;
 }
 window.salvaProfilo = function () {
   const a = parseFloat($('altezza').value);
   if (!(a > 100 && a < 230)) { alert('Scrivi l\'altezza in centimetri, per esempio 178.'); return; }
-  localStorage.setItem('forma-profilo', JSON.stringify({ altezza: a, sesso: $('sesso').value }));
+  localStorage.setItem('forma-profilo', JSON.stringify({ altezza: a, sesso: $('sesso').value, chiave: $('chiave').value.trim() }));
   caricaProfilo();
   rianalizza();
   vai('oggi');
@@ -347,6 +348,51 @@ async function disegnaAndamento() {
   });
 }
 
+// ------------------------------------------------------------- coach IA
+const MODELLI = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-lite-latest'];
+function md(t) {
+  const esc = x => x.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  return esc(t).split(/\n+/).filter(Boolean).map(r => '<p style="margin:0 0 8px">' + r.replace(/^[-*]\s+/, '• ').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>') + '</p>').join('');
+}
+window.chiediCoach = async function () {
+  const p = profilo();
+  if (!p.chiave) { $('coach').innerHTML = '<p class="avviso">Metti la chiave Gemini nel Profilo.</p>'; return; }
+  const dati = (await tutti()).slice(-12).map(c => ({
+    data: new Date(c.id).toISOString().slice(0, 10), peso: c.peso, bmi: c.bmi, grasso_pct: c.grasso, massa_magra: c.magra,
+    vita_cm: c.vita, collo_cm: c.collo, fianchi_cm: c.fianchi, spalle_cm: c.spalle, spalle_su_vita: c.rapportoV, fonte_misure: c.fonte,
+  }));
+  if (!dati.length) { $('coach').innerHTML = '<p class="avviso">Salva almeno un controllo.</p>'; return; }
+  const testo = `Sei un personal trainer esperto, onesto e incoraggiante. Una persona (${p.sesso === 'F' ? 'donna' : 'uomo'}, ${p.altezza} cm) si allena in palestra e segue il suo corpo con questa app.
+Questi sono i suoi controlli (le misure "foto" sono stime con qualche cm di errore, quelle "metro" sono più precise):
+${JSON.stringify(dati)}
+Scrivi in italiano semplice, frasi brevi, massimo 150 parole:
+**Come stai andando** – cosa dicono i numeri (tendenze, non singoli valori: peso, grasso, massa magra, vita, spalle/vita).
+**Cosa significa** – se sta mettendo muscolo, perdendo grasso o entrambi.
+**Prossimo passo** – 1-2 consigli pratici di allenamento o abitudini. Niente diete estreme, niente numeri di calorie.
+Se i dati sono pochi, dillo e spiega cosa misurare.`;
+  $('coachBtn').disabled = true;
+  $('coach').innerHTML = '<p class="mut">Il coach sta guardando i tuoi numeri…</p>';
+  let errore = '';
+  for (const m of MODELLI) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': p.chiave },
+        body: JSON.stringify({ contents: [{ parts: [{ text: testo }] }], generationConfig: { temperature: 0.5, maxOutputTokens: 2048 } }),
+      });
+      const j = await r.json();
+      if (!r.ok) {
+        errore = j.error?.message || ('errore ' + r.status);
+        if (r.status === 400 || r.status === 401 || r.status === 403) break;
+        continue;
+      }
+      const out = (j.candidates?.[0]?.content?.parts || []).map(x => x.text || '').join('').trim();
+      if (out) { $('coach').innerHTML = md(out); $('coachBtn').disabled = false; return; }
+    } catch (e) { errore = 'niente connessione'; }
+  }
+  $('coach').innerHTML = `<p class="avviso">Il coach non ha risposto (${errore.slice(0, 120)}). Controlla la chiave nel Profilo.</p>`;
+  $('coachBtn').disabled = false;
+};
+
 // ------------------------------------------------------------- confronto
 let vistaConf = 'fronte';
 document.querySelectorAll('#t-confronta .chips button').forEach(b => b.onclick = () => {
@@ -378,7 +424,7 @@ function mostraConfronto() {
 
 // ------------------------------------------------------------- backup
 window.esporta = async function () {
-  const blob = new Blob([JSON.stringify({ app: 'forma', versione: 1, profilo: profilo(), controlli: await tutti() })], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ app: 'forma', versione: 1, profilo: { ...profilo(), chiave: undefined }, controlli: await tutti() })], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `forma-copia-${new Date().toISOString().slice(0, 10)}.json`;

@@ -139,6 +139,12 @@
       <p class="mut" id="riassunto" style="margin:8px 0 0"></p>
     </div>
     <div class="card">
+      <h2>Coach IA</h2>
+      <p class="mut" style="margin:0 0 10px">Gemini legge i tuoi numeri (non le foto) e ti dice come stai andando.</p>
+      <button class="pri" id="coachBtn" style="width:100%" onclick="chiediCoach()">Chiedi un commento</button>
+      <div id="coach" style="margin-top:10px"></div>
+    </div>
+    <div class="card">
       <h2>Controlli salvati</h2>
       <div class="lista" id="lista"></div>
     </div>
@@ -166,11 +172,13 @@
       <input id="altezza" type="number" inputmode="decimal" step="0.5" placeholder="es. 178">
       <label for="sesso">Sesso (serve alla formula del grasso corporeo)</label>
       <select id="sesso"><option value="M">Uomo</option><option value="F">Donna</option></select>
+      <label for="chiave">Chiave Gemini (facoltativa, per il coach IA)</label>
+      <input id="chiave" type="password" autocomplete="off" placeholder="incolla qui la chiave di aistudio.google.com">
       <button class="pri" style="margin-top:14px;width:100%" onclick="salvaProfilo()">Salva</button>
     </div>
     <div class="card">
       <h2>Le tue foto restano qui</h2>
-      <p style="margin:0 0 10px">Foto e misure sono salvate solo in questo telefono e non vengono caricate da nessuna parte: l'analisi avviene direttamente qui. Se cancelli i dati del browser li perdi, quindi ogni tanto fai una copia.</p>
+      <p style="margin:0 0 10px">Foto e misure sono salvate solo in questo telefono: l'analisi delle foto avviene direttamente qui. Solo se usi il coach IA, i numeri (non le foto) vengono mandati a Gemini di Google. Se cancelli i dati del browser li perdi, quindi ogni tanto fai una copia.</p>
       <div class="row">
         <button onclick="esporta()">⬇️ Salva copia</button>
         <button onclick="document.getElementById('importa').click()">⬆️ Ripristina</button>
