@@ -70,6 +70,9 @@ jobs:
           # numero di versione che sale a ogni build (così Android accetta l'aggiornamento)
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
           grep -n "version" android/app/build.gradle
+          # firma sempre con la stessa chiave, così gli aggiornamenti si installano sopra
+          sed -i '0,/^android {/s##android {\n    signingConfigs {\n        debug {\n            storeFile file("../../android-build/debug.keystore")\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }#' android/app/build.gradle
+          grep -n -A7 "signingConfigs" android/app/build.gradle
 
       - name: Compila l'APK
         run: |
@@ -77,6 +80,8 @@ jobs:
           cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon -q
           cp app/build/outputs/apk/debug/app-debug.apk ../Forma.apk
           ls -la ../Forma.apk
+          keytool -printcert -jarfile ../Forma.apk | grep SHA256: | head -1
+          keytool -list -v -keystore ../android-build/debug.keystore -storepass android | grep SHA256: | head -1
 
       - name: Pubblica l'APK da scaricare
         env:
