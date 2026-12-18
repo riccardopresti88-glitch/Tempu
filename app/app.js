@@ -52,6 +52,7 @@ window.salvaProfilo = function () {
   if (!(a > 100 && a < 230)) { alert('Scrivi l\'altezza in centimetri, per esempio 178.'); return; }
   localStorage.setItem('forma-profilo', JSON.stringify({ altezza: a, sesso: $('sesso').value, chiave: $('chiave').value.trim() }));
   caricaProfilo();
+calcola();
   rianalizza();
   vai('oggi');
 };
@@ -260,6 +261,13 @@ function calcola() {
   r.magra = r.grasso != null && peso ? +(peso * (1 - r.grasso / 100)).toFixed(1) : null;
   ultimo = r;
 
+  // BMI subito sotto il peso
+  $('bmiVivo').innerHTML = !p.altezza
+    ? '<span class="avviso">Per il BMI imposta la tua altezza nel <a href="#" onclick="vai(\'profilo\');return false" style="color:inherit">Profilo</a>.</span>'
+    : r.bmi != null
+      ? `BMI <b style="font-size:22px;color:var(--acc)">${fmt(r.bmi)}</b> <span class="mut">· ${fasciaBmi(r.bmi)} · altezza ${fmt(p.altezza, 0)} cm</span>`
+      : '<span class="mut">Scrivi il peso e il BMI compare qui.</span>';
+
   const caselle = [];
   if (r.bmi != null) caselle.push(['BMI', fmt(r.bmi), fasciaBmi(r.bmi)]);
   if (r.grasso != null) caselle.push(['Grasso corporeo', fmt(r.grasso) + '%', 'stima']);
@@ -439,6 +447,7 @@ $('importa').onchange = async e => {
     if (d.profilo?.altezza) localStorage.setItem('forma-profilo', JSON.stringify(d.profilo));
     for (const c of d.controlli || []) await metti(c);
     caricaProfilo();
+calcola();
     vai('andamento');
   } catch { alertino('Questo file non è una copia di Forma.'); }
 };
@@ -447,6 +456,7 @@ window.cancellaTutto = async function () {
   await tx('readwrite', s => s.clear());
   localStorage.removeItem('forma-profilo');
   caricaProfilo();
+calcola();
   vai('profilo');
 };
 
@@ -457,3 +467,4 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); invito = e; $
 $('installa').onclick = async () => { if (!invito) return; invito.prompt(); await invito.userChoice; invito = null; $('installa').hidden = true; };
 
 caricaProfilo();
+calcola();
