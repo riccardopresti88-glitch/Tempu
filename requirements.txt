@@ -3,3 +3,4 @@ requests
 pillow
 pysteps>=1.10,<2
 opencv-python-headless
+rasterio

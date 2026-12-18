@@ -27,6 +27,8 @@ import numpy as np
 import requests
 from PIL import Image, ImageDraw
 
+import osservazioni as oss
+
 # ----------------------------------------------------------------- impostazioni
 LUOGO = os.environ.get("TEMPU_LUOGO", "Rovereto")
 LAT = float(os.environ.get("TEMPU_LAT", "45.890"))
@@ -226,6 +228,22 @@ def descrivi(s: dict) -> str:
     return "sereno (dal satellite)"
 
 
+def stato_completo(s: dict, p: dict | None, temp: float | None = None) -> str:
+    """Unisce satellite (nubi) e radar (pioggia vera)."""
+    mm = p["mm_h"] if p else 0.0
+    area = p["area_pioggia"] if p else 0
+    neve = temp is not None and temp <= 1.5
+    if mm >= 4:
+        return "neve forte" if neve else "pioggia forte"
+    if mm >= 1:
+        return "neve" if neve else "pioggia"
+    if mm >= 0.1:
+        return "neve debole" if neve else "pioggia debole"
+    if area >= 25:
+        return "precipitazioni vicine, possibili gocce"
+    return descrivi(s)
+
+
 def vento_nubi(v: np.ndarray) -> dict:
     x, y = pixel(LAT, LON)
     r = raggio_px() * 4
@@ -264,8 +282,21 @@ def segna(img: Image.Image) -> Image.Image:
     return img
 
 
-def salva_frame(campo: np.ndarray, path: Path):
-    segna(colora(campo)).save(path, optimize=True)
+def colora_pioggia(img: Image.Image, mm: np.ndarray | None) -> Image.Image:
+    """Pioggia del radar sopra le nubi: verde debole, giallo moderata, rosso forte."""
+    if mm is None:
+        return img
+    mm = np.nan_to_num(mm, nan=0.0)
+    a = np.asarray(img).astype(np.float32)
+    livelli = [(0.1, (60, 200, 90)), (1.0, (40, 150, 255)), (4.0, (255, 210, 40)), (10.0, (255, 60, 50))]
+    for soglia, col in livelli:
+        m = mm >= soglia
+        a[m] = a[m] * 0.25 + np.array(col, dtype=np.float32) * 0.75
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGB")
+
+
+def salva_frame(campo: np.ndarray, path: Path, pioggia: np.ndarray | None = None):
+    segna(colora_pioggia(colora(campo), pioggia)).save(path)
 
 
 # --------------------------------------------------------------- dati modelli
@@ -372,7 +403,14 @@ Moto delle nubi misurato: arrivano da {da} a circa {kmh} km/h.
 Sopra {luogo}, ora e nelle prossime ore (copertura %, % nubi alte fredde):
 {serie}
 
-2) DATI FISICI GREZZI DEI MODELLI (non sono previsioni del tempo, solo variabili): ultime 6 ore e fino a domani sera.
+2) RADAR (Protezione Civile, pioggia vera misurata, mm/h) e sua proiezione col moto reale:
+{radar}
+
+3) STAZIONE A TERRA (Meteotrentino, misure vere):
+{stazione}
+Se stazione o radar dicono che piove, PIOVE: il satellite infrarosso può non vederlo (pioviggine da nubi basse).
+
+4) DATI FISICI GREZZI DEI MODELLI (non sono previsioni del tempo, solo variabili): ultime 6 ore e fino a domani sera.
 {tabella}
 
 COMPITO: scrivi in italiano semplice, tono amichevole, frasi brevi:
@@ -381,11 +419,11 @@ COMPITO: scrivi in italiano semplice, tono amichevole, frasi brevi:
 **Domani** – mattina, pomeriggio, sera, con le temperature.
 **Consiglio** – una riga pratica (ombrello, giacca, uscire col cane).
 **Affidabilità** – alta/media/bassa e perché, in mezza riga.
-Ragiona su: tendenza della pressione, umidità vs punto di rugiada (nebbia/brina), CAPE (temporali), zero termico (neve), vento, e coerenza col satellite.
+Ragiona su: pioggia misurata da radar e stazione, tendenza della pressione, umidità vs punto di rugiada (nebbia/brina), CAPE (temporali), zero termico (neve), vento, e coerenza col satellite.
 Niente premesse, massimo 170 parole."""
 
 
-def senza_ia(serie: list[dict], h: dict | None) -> str:
+def senza_ia(serie: list[dict], h: dict | None, staz: dict | None = None) -> str:
     righe = [f"**Adesso** – {serie[0]['stato']}."]
     righe.append("**Prossime ore** – " + "; ".join(f"{s['etichetta']}: {s['stato']}" for s in serie[1:]) + ".")
     if h:
@@ -426,17 +464,37 @@ def main():
     v, futuro = nowcast(frames)
     vento = vento_nubi(v)
 
+    # pioggia vera (radar) e misure a terra (stazione)
+    R_PASSO = 10
+    rad = oss.radar(BOX_LON, BOX_LAT, W, H, R_PASSO, 4)
+    r_tempi, r_campi = rad if rad else ([], [])
+    r_fut = oss.nowcast_radar(r_campi, R_PASSO, ORIZZONTE_MIN + 60) if r_campi else None
+    staz = oss.stazione(LAT, LON)
+
+    def pioggia_a(t: dt.datetime):
+        """Mappa di pioggia (osservata o prevista) per l'istante t, se c'è."""
+        if not r_campi:
+            return None
+        lead = (t - r_tempi[-1]).total_seconds() / 60
+        if lead <= R_PASSO / 2:
+            i = int(np.argmin([abs((t - rt).total_seconds()) for rt in r_tempi]))
+            if abs((t - r_tempi[i]).total_seconds()) <= 15 * 60:
+                return r_campi[i]
+            return None
+        k = int(round(lead / R_PASSO)) - 1
+        return r_fut[min(k, r_fut.shape[0] - 1)] if r_fut is not None else None
+
     passate = [nubi(f) for f in frames]
     frame_info = []
     for i, (t, c) in enumerate(zip(tempi, passate)):
         nome = f"img/p{i}.png"
-        salva_frame(c, out / nome)
+        salva_frame(c, out / nome, pioggia_a(t))
         frame_info.append({"src": nome, "ora": t.astimezone(roma).strftime("%H:%M"), "tipo": "osservato"})
     ultimo = tempi[-1]
     for k in range(futuro.shape[0]):
         t = ultimo + dt.timedelta(minutes=PASSO_MIN * (k + 1))
         nome = f"img/f{k}.png"
-        salva_frame(futuro[k], out / nome)
+        salva_frame(futuro[k], out / nome, pioggia_a(t))
         frame_info.append({"src": nome, "ora": t.astimezone(roma).strftime("%H:%M"), "tipo": "previsto"})
 
     serie = []
@@ -445,10 +503,22 @@ def main():
     ]:
         s = stato_zona(campo)
         t = (ultimo + dt.timedelta(minutes=minuti)).astimezone(roma)
+        pm = pioggia_a(ultimo + dt.timedelta(minutes=minuti))
+        p = oss.pioggia_zona(pm, *pixel(LAT, LON), raggio_px()) if pm is not None else None
+        if p:
+            s.update(p)
         s.update({"minuti": minuti, "ora": t.strftime("%H:%M"),
                   "etichetta": "ora" if minuti == 0 else (f"+{minuti} min" if minuti < 60 else f"+{minuti // 60}h" + (f"{minuti % 60}" if minuti % 60 else "")),
-                  "stato": descrivi(s)})
+                  "stato": stato_completo(s, p, staz.get("temperatura") if staz else None)})
         serie.append(s)
+
+    # "adesso": vince quello che si misura a terra
+    if staz:
+        ora = serie[0]
+        if staz.get("pioggia_1h", 0) > 0 and ora.get("mm_h", 0) < 0.1:
+            ora["stato"] = "pioviggine (misurata a terra)"
+        elif staz.get("umidita", 0) >= 95 and ora["copertura"] < 70 and ora.get("mm_h", 0) < 0.1:
+            ora["stato"] = "nubi basse o nebbia (umidità alta)"
 
     h = dati_grezzi()
 
@@ -460,10 +530,12 @@ def main():
         da=vento["arrivano_da"], kmh=vento["kmh"],
         serie="\n".join(f"- {s['ora']} ({s['etichetta']}): {s['copertura']}% coperto, {s['nubi_alte_fredde']}% nubi alte fredde" for s in serie),
         tabella=tabella_per_ia(h) if h else "(non disponibili: basati solo sul satellite)",
+        radar="\n".join(f"- {s['ora']} ({s['etichetta']}): {s.get('mm_h', 0)} mm/h sopra {LUOGO}, pioggia sul {s.get('area_pioggia', 0)}% del cerchio" for s in serie) if r_campi else "(radar non disponibile)",
+        stazione=json.dumps(staz, ensure_ascii=False) if staz else "(stazione non disponibile)",
     )
     testo, fonte_ia, errore_ia = chiedi_ia(contesto, allegati)
     if not testo:
-        testo = senza_ia(serie, h)
+        testo = senza_ia(serie, h, staz)
 
     domani = []
     if h:
@@ -482,6 +554,8 @@ def main():
         "satellite": {"layer": layer, "ultima": ultimo.astimezone(roma).strftime("%H:%M"),
                       "ultima_iso": ultimo.isoformat(timespec="minutes"), "passo_min": PASSO_MIN},
         "moto_nubi": vento,
+        "radar": {"ultima": r_tempi[-1].astimezone(roma).strftime("%H:%M")} if r_tempi else None,
+        "stazione": staz,
         "sopra_di_te": serie,
         "testo": testo,
         "ia": fonte_ia,

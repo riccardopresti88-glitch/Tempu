@@ -1,0 +1,22 @@
+name: Prova (senza pubblicare)
+
+# Parte subito a ogni modifica del codice, per vedere se tutto funziona.
+on:
+  push:
+    branches: [main]
+    paths: ["tempu/**", "requirements.txt"]
+
+jobs:
+  prova:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python tempu/run.py --out /tmp/prova && python -c "import json;d=json.load(open('/tmp/prova/data.json'));print('::notice::Prova: '+' | '.join(s['etichetta']+' '+s['stato'] for s in d['sopra_di_te']))"

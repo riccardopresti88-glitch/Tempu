@@ -51,6 +51,7 @@
 
 <section class="card">
   <h2 id="titoloIA">Previsione</h2>
+  <div id="misura" class="mut" style="margin:-4px 0 10px"></div>
   <div id="testo" class="mut">Caricamento…</div>
 </section>
 
@@ -59,7 +60,7 @@
   <div class="sat"><img id="frame" alt="Immagine satellitare infrarossa attorno a Rovereto"><span class="badge" id="badge"></span></div>
   <input type="range" id="slider" min="0" max="0" value="0" aria-label="Scorri il tempo">
   <div class="row"><button id="play">⏸ Pausa</button><span class="mut" id="moto"></span></div>
-  <p class="mut" style="margin:8px 0 0">Bianco = nubi · azzurro = nubi alte e fredde · cerchio = la tua zona. Dopo “ora” è la proiezione calcolata sul moto reale.</p>
+  <p class="mut" style="margin:8px 0 0">Bianco = nubi · azzurro chiaro = nubi alte e fredde · <span style="color:#3cc85a">verde</span>/<span style="color:#2896ff">blu</span>/<span style="color:#ffd228">giallo</span>/<span style="color:#ff3c32">rosso</span> = pioggia dal radar, da debole a forte · cerchio = la tua zona. Dopo “ora” è la proiezione calcolata sul moto reale.</p>
 </section>
 
 <section class="card">
@@ -118,7 +119,14 @@ fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   $('slider').max = frames.length - 1;
   show(frames.findLastIndex ? frames.findLastIndex(f => f.tipo === 'osservato') : 0); play();
 
-  $('serie').innerHTML = d.sopra_di_te.map(s => `<div><span class="mut">${s.etichetta} · ${s.ora}</span><b>${s.copertura}%</b>${s.stato}<div class="bar"><i style="width:${s.copertura}%"></i></div></div>`).join('');
+  $('serie').innerHTML = d.sopra_di_te.map(s => {
+    const piove = (s.mm_h || 0) >= 0.1;
+    return `<div><span class="mut">${s.etichetta} · ${s.ora}</span><b>${piove ? '💧 ' + s.mm_h + ' mm/h' : s.copertura + '%'}</b>${s.stato}<div class="bar"><i style="width:${piove ? Math.min(100, s.mm_h * 20) : s.copertura}%;${piove ? 'background:#3cc85a' : ''}"></i></div></div>`;
+  }).join('');
+  const st = d.stazione;
+  if (st && st.temperatura != null) {
+    $('misura').textContent = '📍 ' + st.nome + ' adesso: ' + st.temperatura + '°C' + (st.umidita != null ? ' · umidità ' + Math.round(st.umidita) + '%' : '') + (st.pioggia_1h != null ? ' · pioggia ultima ora ' + st.pioggia_1h + ' mm' : '');
+  }
 
   const giorni = {}; let html = '';
   d.ore.forEach(o => {
