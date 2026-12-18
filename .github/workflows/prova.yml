@@ -19,4 +19,6 @@ jobs:
       - run: pip install -r requirements.txt
       - env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python tempu/run.py --out /tmp/prova && python -c "import json;d=json.load(open('/tmp/prova/data.json'));print('::notice::Prova: '+' | '.join(s['etichetta']+' '+s['stato'] for s in d['sopra_di_te']))"
+        run: |
+          python tempu/run.py --out /tmp/prova
+          python -c "import json;d=json.load(open('/tmp/prova/data.json'));print('::notice::Prova -> '+' | '.join(s['etichetta']+' '+s['stato'] for s in d['sopra_di_te']))"
