@@ -1,470 +1,202 @@
-// Forma — app principale. Tutto resta nel telefono (IndexedDB).
-import { fronte, lato, circonferenza, bmi, fasciaBmi, grassoNavy } from './misure.js';
+import { Scena, COLORI } from './scena.js';
+import * as M from './musica.js';
+import * as S from './suono.js';
+import { BRANI, ELENCO } from './brani.js';
+const $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAll(q)];
+const mem = { leggi(k, d) { try { return JSON.parse(localStorage.getItem('manico-' + k)) ?? d; } catch { return d; } }, scrivi(k, v) { try { localStorage.setItem('manico-' + k, JSON.stringify(v)); return true; } catch { return false; } } };
+const opz = Object.assign({ met: false, conta: true, manc: false, vel: 100, mano: 1, vista: 'occhi', brano: 'inno' }, mem.leggi('opzioni', {}));
+const salvaOpz = () => mem.scrivi('opzioni', opz);
 
-const $ = id => document.getElementById(id);
-const fmt = (v, d = 1) => v == null || isNaN(v) ? '—' : Number(v).toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d });
+let brano, i = 0, pos = 0, suona = false, ancora = 0, prossimoEv = 0, prossimoClic = 0, ripeti = null, modo = 'brano', attesa = 0, blocco = null;
+const scena = new Scena($('#tela'));
+const spb = () => 60 / (brano.bpm * opz.vel / 100);
+const midi = (c, f) => (brano?.accordatura || M.ACCORDATURA)[c - 1] + f + (brano?.capo || 0);
 
-// ------------------------------------------------------------------ archivio
-const db = new Promise((ok, ko) => {
-  const r = indexedDB.open('forma', 1);
-  r.onupgradeneeded = () => r.result.createObjectStore('controlli', { keyPath: 'id' });
-  r.onsuccess = () => ok(r.result);
-  r.onerror = () => ko(r.error);
-});
-async function tx(modo, fn) {
-  const d = await db;
-  return new Promise((ok, ko) => {
-    const t = d.transaction('controlli', modo);
-    const st = t.objectStore('controlli');
-    const r = fn(st);
-    t.oncomplete = () => ok(r && r.result);
-    t.onerror = () => ko(t.error);
-  });
+/* ---------- stato mostrato ---------- */
+function mostraEv(n) {
+  i = Math.max(0, Math.min(brano.eventi.length - 1, n)); const e = brano.eventi[i]; let pross = [];
+  for (let k = i + 1; k < brano.eventi.length && k < i + 5 && !pross.length; k++) {
+    const q = brano.eventi[k]; q.note.forEach(([s, f], j) => { const d = q.ditoNota[j], o = e.dita[d]; if (f > 0 && !(o && o.f === f && o.a >= s && o.b <= s)) pross.push({ s, f, d }); });
+  }
+  const mute = []; if (e.acc && e.note.length > 2) { const a = M.leggiAccordo(e.acc); a.tasti.forEach((f, k) => f < 0 && mute.push(k + 1)); }
+  scena.mostra({ dita: e.dita, pos: e.pos, vuote: e.note.filter(n => n[1] === 0).map(n => n[0]), mute, prossime: pross });
+  scriviDita(e.dita, e.note, e.ditoNota, e.acc);
 }
-const tutti = async () => (await tx('readonly', s => s.getAll()) || []).sort((a, b) => a.id - b.id);
-const metti = c => tx('readwrite', s => s.put(c));
-const togli = id => tx('readwrite', s => s.delete(id));
-
-function profilo() {
-  try { return JSON.parse(localStorage.getItem('forma-profilo')) || {}; } catch { return {}; }
+function scriviDita(dita, note, ditoNota, acc) {
+  const el = $('#istr'); let h = '';
+  h += '<div>';
+  for (let d = 1; d < 5; d++) {
+    const o = dita[d]; if (!o) continue; const ora = ditoNota.includes(d);
+    const dove = o.a === o.b ? M.NOMI_CORDE[o.a - 1] : `barré ${o.a - o.b + 1} corde`;
+    h += `<span class="dito ${ora ? '' : 'tenuto'}"><i style="background:${COLORI[d]}">${d}</i>${dove}, tasto ${o.f}</span>`;
+  }
+  const v = note.filter(n => n[1] === 0).map(n => M.NOMI_CORDE[n[0] - 1]);
+  if (v.length && !acc && v.length < 4) h += `<span class="dito vuota"><i>0</i>${v.join(', ')} a vuoto</span>`;
+  el.innerHTML = (acc ? `<span id="acc">${M.nomeIt(M.leggiAccordo(acc))}</span>` : '') + h + '</div>';
 }
-
-// ---------------------------------------------------------------- navigazione
-window.vai = function (t) {
-  document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === 't-' + t));
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-  if (t === 'andamento') disegnaAndamento();
-  if (t === 'confronta') preparaConfronto();
-  scrollTo(0, 0);
-};
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => vai(b.dataset.t));
-
-// ------------------------------------------------------------------- profilo
-function caricaProfilo() {
-  const p = profilo();
-  $('altezza').value = p.altezza || '';
-  $('sesso').value = p.sesso || 'M';
-  $('chiave').value = p.chiave || '';
-  $('primaVolta').hidden = !!p.altezza;
-}
-window.salvaProfilo = function () {
-  const a = parseFloat($('altezza').value);
-  if (!(a > 100 && a < 230)) { alert('Scrivi l\'altezza in centimetri, per esempio 178.'); return; }
-  localStorage.setItem('forma-profilo', JSON.stringify({ altezza: a, sesso: $('sesso').value, chiave: $('chiave').value.trim() }));
-  caricaProfilo();
-calcola();
-  rianalizza();
-  vai('oggi');
-};
-function alertino(t) {
-  const d = $('avvisi');
-  vai('oggi');
-  d.innerHTML = `<p class="avviso">${t}</p>`;
+function suonaEv(e, quando) {
+  const nn = [...e.note].sort((a, b) => e.dir < 0 ? a[0] - b[0] : b[0] - a[0]);
+  nn.forEach(([c, f], k) => S.pizzica(c, midi(c, f), quando + (e.dir ? k * 0.014 : k * 0.003), e.dir ? 0.62 : 0.95));
 }
 
-// -------------------------------------------------------- modello del corpo
-let modello = null;
-async function caricaModello() {
-  if (modello) return modello;
-  attesa(true, 'Preparo l\'analisi del corpo… (solo la prima volta ci vuole un po\')');
-  const vision = await import('./mp/vision_bundle.mjs');
-  const files = await vision.FilesetResolver.forVisionTasks('./mp/wasm');
-  const opzioni = d => ({
-    baseOptions: { modelAssetPath: './mp/pose_landmarker_full.task', delegate: d },
-    runningMode: 'IMAGE', numPoses: 1, outputSegmentationMasks: true,
-  });
-  try { modello = await vision.PoseLandmarker.createFromOptions(files, opzioni('GPU')); }
-  catch { modello = await vision.PoseLandmarker.createFromOptions(files, opzioni('CPU')); }
-  return modello;
+/* ---------- riproduzione ---------- */
+const evA = t => { const a = brano.eventi; let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m].t < t - 1e-6) lo = m + 1; else hi = m; } return lo; };
+const estremi = () => { const q = M.quartiBattuta(brano), l = brano.levare || 0; return ripeti ? [Math.max(0, l + (ripeti.a - 1) * q - (ripeti.a === 1 ? l : 0)), Math.min(brano.fine, l + ripeti.b * q)] : [0, brano.fine]; };
+function via() {
+  const ctx = S.audio(); let [a, b] = estremi(); if (pos >= b - 0.01 || pos < a) pos = a;
+  suona = true; const cont = opz.conta ? 4 : 0; if (cont) for (let k = 0; k < cont; k++) S.clic(ctx.currentTime + 0.12 + k * spb(), k === 0);
+  attesa = cont; ancora = ctx.currentTime + 0.12 + (cont - pos) * spb(); prossimoEv = evA(pos); prossimoClic = Math.ceil(pos - (brano.levare || 0) - 1e-6);
+  $('#playP').setAttribute('d', 'M6 4h4.5v16H6zM13.5 4H18v16h-4.5z'); $('#play').setAttribute('aria-label', 'Pausa');
+  navigator.wakeLock?.request('screen').then(w => { if (suona) blocco = w; else w.release(); }).catch(() => {});
 }
-function attesa(on, testo) {
-  $('attesa').classList.toggle('on', on);
-  if (testo) $('attesaTesto').textContent = testo;
+function ferma() { if (!suona) return; suona = false; S.silenzio(); $('#playP').setAttribute('d', 'M7 4v16l13-8z'); $('#play').setAttribute('aria-label', 'Suona'); blocco?.release().catch(() => {}); blocco = null; }
+function programma() {
+  if (!suona) return; const ctx = S.audio(), p = spb(), ora = ctx.currentTime, [a, b] = estremi(), lim = (ora + 0.16 - ancora) / p;
+  while (prossimoEv < brano.eventi.length && brano.eventi[prossimoEv].t < Math.min(lim, b - 1e-6)) { const e = brano.eventi[prossimoEv++]; suonaEv(e, Math.max(ora, ancora + e.t * p)); }
+  if (opz.met) { const l = brano.levare || 0, q = M.quartiBattuta(brano); while (l + prossimoClic < Math.min(lim, b - 1e-6)) { S.clic(Math.max(ora, ancora + (l + prossimoClic) * p), prossimoClic % q === 0); prossimoClic++; } }
+  if ((ora - ancora) / p >= b) {
+    if (ripeti) { ancora += (b - a) * p; pos = a; prossimoEv = evA(a); prossimoClic = Math.ceil(a - (brano.levare || 0) - 1e-6); programma(); } else { ferma(); pos = 0; mostraEv(0); disegnaTab(); }
+  }
 }
-
-// ------------------------------------------------------------------ foto
-const foto = { fronte: null, lato: null };   // {canvas, lm, mask, ris}
-
-function ridimensiona(src, sw, sh, max = 1280) {
-  const k = Math.min(1, max / Math.max(sw, sh));
-  const c = document.createElement('canvas');
-  c.width = Math.round(sw * k); c.height = Math.round(sh * k);
-  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
-  return c;
-}
-
-async function analizzaFoto(vista, canvas) {
-  const p = profilo();
-  if (!p.altezza) { alertino('Prima imposta la tua altezza nel Profilo.'); return; }
-  try {
-    const m = await caricaModello();
-    attesa(true, 'Cerco i punti del corpo…');
-    const r = m.detect(canvas);
-    if (!r.landmarks || !r.landmarks.length) {
-      attesa(false);
-      alertino(`Nella foto ${vista === 'fronte' ? 'di fronte' : 'di lato'} non trovo una persona intera. Riprova un po' più lontano.`);
-      return;
+setInterval(programma, 40);
+let ultimoSuonato = -1;
+function giro(t0) {
+  const t = performance.now(); scena.passo((t - (giro.t || t)) / 1000); giro.t = t; void t0;
+  if (suona) {
+    pos = (S.audio().currentTime - ancora) / spb(); const [a, b] = estremi();
+    if (pos >= a) {
+      let k = evA(pos + 0.13 / spb()) - 1; while (k >= 0 && brano.eventi[k].t >= b - 1e-6) k--; if (k >= 0 && k !== i) mostraEv(k);
+      const s = evA(pos + 1e-4) - 1; if (s !== ultimoSuonato && s >= 0) { ultimoSuonato = s; scena.pizzica(brano.eventi[s].note.map(n => n[0])); }
     }
-    const mk = r.segmentationMasks[0];
-    const mask = { w: mk.width, h: mk.height, data: mk.getAsFloat32Array().slice() };
-    try { mk.close(); } catch {}
-    foto[vista] = { canvas, lm: r.landmarks[0], mask };
-    rianalizza();
-  } catch (e) {
-    console.error(e);
-    alertino('Non sono riuscito ad analizzare la foto. Controlla la connessione la prima volta che usi l\'app, poi riprova.');
-  } finally {
-    attesa(false);
+    disegnaTab();
   }
+  requestAnimationFrame(giro);
+}
+function passo(v) {
+  ferma(); let n = i + v; const [a, b] = estremi(), p = evA(a), u = evA(b) - 1; if (n > u) n = ripeti ? p : u; if (n < p) n = p;
+  mostraEv(n); pos = brano.eventi[i].t; suonaEv(brano.eventi[i], S.audio().currentTime + 0.01); scena.pizzica(brano.eventi[i].note.map(x => x[0])); disegnaTab();
 }
 
-function rianalizza() {
-  const p = profilo();
-  const avvisi = [];
-  if (foto.fronte && p.altezza) {
-    foto.fronte.ris = fronte(foto.fronte.lm, foto.fronte.mask, p.altezza);
-    avvisi.push(...foto.fronte.ris.avvisi.map(a => 'Di fronte: ' + a));
-    disegnaSlot('fronte');
+/* ---------- tab ---------- */
+const tab = $('#tab'), g = tab.getContext('2d'); let W = 0, H = 0, PX = 60, ditoSu = null;
+function misuraTab() { const r = Math.min(devicePixelRatio || 1, 3); W = tab.clientWidth; H = tab.clientHeight; if (!W) return; tab.width = W * r; tab.height = H * r; g.setTransform(r, 0, 0, r, 0, 0); disegnaTab(); }
+const cap = () => Math.round(W * 0.3);
+function disegnaTab() {
+  if (!W || !brano || modo !== 'brano') return;
+  const y0 = 42, dy = (H - y0 - 20) / 5, x0 = cap(), X = t => x0 + (t - pos) * PX, q = M.quartiBattuta(brano), l = brano.levare || 0, R = Math.min(dy * 0.49, 12);
+  g.fillStyle = '#e4ede5'; g.fillRect(0, 0, W, H);
+  if (ripeti) { const [a, b] = estremi(); g.fillStyle = '#c9dccd'; g.fillRect(X(a) - 12, 0, (b - a) * PX, H); }
+  g.lineWidth = 1; for (let c = 0; c < 6; c++) { g.strokeStyle = '#7d978b'; g.lineWidth = 0.8 + c * 0.22; g.beginPath(); g.moveTo(Math.max(0, X(0) - 16), y0 + c * dy); g.lineTo(Math.min(W, X(brano.fine)), y0 + c * dy); g.stroke(); }
+  g.textBaseline = 'middle'; const f0 = Math.floor((pos - x0 / PX - l) / q);
+  for (let b = f0; l + b * q <= brano.fine + 0.01 && X(l + b * q) < W + 20; b++) { if (l + b * q < 0) continue; const x = X(l + b * q) - 14; g.strokeStyle = '#5d776c'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0 + 5 * dy); g.stroke(); if (l + b * q < brano.fine - 0.01) { g.fillStyle = '#5d776c'; g.font = '500 14px "Barlow Condensed"'; g.textAlign = 'right'; g.fillText(b + 1, x - 2, y0 - 23); } }
+  g.strokeStyle = '#10241f'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y0 - 14); g.lineTo(x0, H - 6); g.stroke();
+  let acc = null; const da = evA(pos - x0 / PX - 1); if (da > 0) acc = brano.eventi[da - 1].acc;
+  for (let k = da; k < brano.eventi.length; k++) {
+    const e = brano.eventi[k], x = X(e.t); if (x > W + 20) break; const ora = k === i;
+    if (e.acc && e.acc !== acc) { g.fillStyle = '#10241f'; g.font = '700 20px "Barlow Condensed"'; g.textAlign = 'left'; g.fillText(M.nomeIt(M.leggiAccordo(e.acc)), x - 7, y0 - 24); } acc = e.acc;
+    if (e.dir) { g.strokeStyle = '#5d776c'; g.lineWidth = 1.6; const u = H - 8, s = e.dir > 0 ? 1 : -1; g.beginPath(); g.moveTo(x, u - 5 * s); g.lineTo(x, u + 4 * s); g.moveTo(x - 3.5, u + 0.5 * s); g.lineTo(x, u + 4.5 * s); g.lineTo(x + 3.5, u + 0.5 * s); g.stroke(); }
+    e.note.forEach(([c, f], j) => {
+      const y = y0 + (c - 1) * dy, d = e.ditoNota[j], r = ora ? R * 1.1 : R;
+      g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = d ? COLORI[d] : '#e4ede5'; g.fill(); g.strokeStyle = '#10241f'; g.lineWidth = ora ? 2.2 : (d ? 0.8 : 1); g.stroke();
+      g.fillStyle = '#10241f'; g.font = `700 ${Math.round(r * 1.55)}px "Barlow Condensed"`; g.textAlign = 'center'; g.fillText(f, x, y + 1);
+    });
   }
-  if (foto.lato && p.altezza) {
-    const livelli = foto.fronte?.ris?.livelli || { collo: 0.16, vita: 0.4, fianchi: 0.5 };
-    foto.lato.ris = lato(foto.lato.lm, foto.lato.mask, p.altezza, livelli);
-    avvisi.push(...foto.lato.ris.avvisi.map(a => 'Di lato: ' + a));
-    disegnaSlot('lato');
-  }
-  $('avvisi').innerHTML = avvisi.map(a => `<p class="avviso">⚠️ ${a}</p>`).join('');
-  calcola();
+  if (X(0) > 34 || W) { g.fillStyle = 'rgba(228,237,229,.92)'; g.fillRect(0, y0 - 9, 26, H); g.fillStyle = '#3d574c'; g.font = '500 14px "Barlow Condensed"'; g.textAlign = 'left'; ['Mi', 'Si', 'Sol', 'Re', 'La', 'Mi'].forEach((n, c) => g.fillText(n, 5, y0 + c * dy)); }
 }
+tab.addEventListener('pointerdown', e => { ferma(); ditoSu = { x: e.clientX, p: pos, mosso: false }; tab.setPointerCapture(e.pointerId); });
+tab.addEventListener('pointermove', e => { if (!ditoSu) return; const dx = e.clientX - ditoSu.x; if (Math.abs(dx) > 5) ditoSu.mosso = true; if (!ditoSu.mosso) return; pos = Math.max(0, Math.min(brano.fine - 0.01, ditoSu.p - dx / PX)); const k = Math.max(0, evA(pos + 0.02) - 1); if (k !== i) mostraEv(k); disegnaTab(); });
+tab.addEventListener('pointerup', e => { if (!ditoSu) return; if (!ditoSu.mosso) { const t = pos + (e.clientX - tab.getBoundingClientRect().left - cap()) / PX; let k = evA(t); if (k > 0 && (k >= brano.eventi.length || t - brano.eventi[k - 1].t < brano.eventi[k].t - t)) k--; i = k; passo(0); } else { pos = brano.eventi[i].t; disegnaTab(); } ditoSu = null; });
+tab.addEventListener('pointercancel', () => { ditoSu = null; });
 
-function disegnaSlot(vista) {
-  const f = foto[vista];
-  const slot = $('slot-' + vista);
-  let c = slot.querySelector('canvas');
-  if (!c) { c = document.createElement('canvas'); slot.prepend(c); }
-  c.width = f.canvas.width; c.height = f.canvas.height;
-  const g = c.getContext('2d');
-  g.drawImage(f.canvas, 0, 0);
-  const sx = c.width / f.mask.w, sy = c.height / f.mask.h;
-  const lw = Math.max(3, c.width / 160);
-  g.lineWidth = lw;
-  g.strokeStyle = '#3ddc97';
-  for (const t of f.ris?.linee || []) {
-    g.beginPath(); g.moveTo(t.a * sx, t.y * sy); g.lineTo(t.b * sx, t.y * sy); g.stroke();
-  }
-  if (f.ris?.spalleLinea) {
-    g.strokeStyle = '#ffb347';
-    const [a, b] = f.ris.spalleLinea;
-    g.beginPath(); g.moveTo(a.x * sx, a.y * sy); g.lineTo(b.x * sx, b.y * sy); g.stroke();
-  }
-  g.fillStyle = '#ffffffcc';
-  for (const p of f.lm) {
-    if ((p.visibility ?? 1) < 0.5) continue;
-    g.beginPath(); g.arc(p.x * c.width, p.y * c.height, lw, 0, 7); g.fill();
-  }
-  slot.classList.add('fatto');
-  slot.querySelector('.mut').hidden = true;
+/* ---------- brani ---------- */
+function carica(b, id) {
+  ferma(); brano = b; ripeti = null; pos = 0; opz.brano = id; salvaOpz(); aggRipeti();
+  const dist = []; for (let k = 1; k < b.eventi.length; k++) dist.push(b.eventi[k].t - b.eventi[k - 1].t); dist.sort((x, y) => x - y);
+  PX = Math.max(38, Math.min(170, 30 / Math.max(0.12, dist[Math.floor(dist.length * 0.08)] || 1)));
+  modoBrano(); $('#titolo b').textContent = b.titolo; $('#titolo span').textContent = b.autore + (b.capo ? `, capotasto al ${b.capo}` : ''); mostraEv(0); disegnaTab();
 }
-
-// galleria
-let vistaScelta = 'fronte';
-window.scegli = function (vista) { vistaScelta = vista; $('galleria').value = ''; $('galleria').click(); };
-$('galleria').onchange = async e => {
-  const f = e.target.files[0];
-  if (!f) return;
-  const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' });
-  await analizzaFoto(vistaScelta, ridimensiona(bmp, bmp.width, bmp.height));
+const miei = () => mem.leggi('miei', []);
+const compatta = b => ({ titolo: b.titolo, autore: b.autore, bpm: b.bpm, tempo: b.tempo, levare: b.levare, accordatura: b.accordatura, capo: b.capo, fine: b.fine, eventi: b.eventi.map(e => ({ t: Math.round(e.t * 1000) / 1000, d: Math.round(e.d * 1000) / 1000, note: e.note, acc: e.acc, dir: e.dir })) });
+function apri(id) {
+  if (String(id).startsWith('mio')) { const m = miei().find(x => x.id === id); if (m) { carica(M.calcolaDita(structuredClone(m.b)), id); return; } id = 'inno'; }
+  const k = Math.max(0, ELENCO.findIndex(e => e.id === id)); carica(BRANI[k](), ELENCO[k].id);
+}
+function aggiungi(b) {
+  const id = 'mio' + Date.now(), tutti = miei(); tutti.unshift({ id, b: compatta(b) }); const ok = mem.scrivi('miei', tutti);
+  carica(b, ok ? id : 'inno'); $('#dImporta').close(); $('#dBrani').close(); return ok;
+}
+function elenca() {
+  const L = $('#lista'); L.textContent = ''; const gruppi = new Map();
+  const mm = miei(); if (mm.length) gruppi.set('Le tue canzoni', mm.map(m => ({ id: m.id, titolo: m.b.titolo, autore: m.b.autore, mio: true })));
+  for (const e of ELENCO) { if (!gruppi.has(e.livello)) gruppi.set(e.livello, []); gruppi.get(e.livello).push(e); }
+  for (const [n, v] of gruppi) {
+    const h = document.createElement('h2'); h.textContent = n; L.append(h);
+    for (const e of v) {
+      const r = document.createElement('div'); r.className = 'brano'; const b = document.createElement('button'); b.textContent = e.titolo; const s = document.createElement('small'); s.textContent = e.autore; b.append(s); b.onclick = () => { apri(e.id); $('#dBrani').close(); }; r.append(b);
+      if (e.mio) { const x = document.createElement('button'); x.className = 'voce'; x.textContent = 'Elimina'; x.onclick = () => { if (x.dataset.ok) { mem.scrivi('miei', miei().filter(q => q.id !== e.id)); if (opz.brano === e.id) apri('inno'); elenca(); } else { x.dataset.ok = 1; x.textContent = 'Sicuro?'; } }; r.append(x); }
+      L.append(r);
+    }
+  }
+}
+/* ---------- importazione ---------- */
+const esito = t => { $('#esito').textContent = t; };
+$('#iOk').onclick = () => {
+  const t = $('#iTxt').value, tit = $('#iTit').value.trim() || 'Senza titolo', bpm = Math.max(30, Math.min(260, +$('#iBpm').value || 80));
+  if (!t.trim()) return esito('Incolla prima un tab o degli accordi.');
+  const b = M.daTabTesto(tit, t, bpm) || M.daAccordi(tit, t, bpm);
+  if (!b) return esito('Non trovo né un tab con sei righe né una fila di accordi. Copia tutte e sei le righe, trattini compresi.');
+  const ok = aggiungi(b); $('#iTxt').value = ''; esito(ok ? '' : 'La memoria del telefono è piena: il brano si può suonare ora ma non resta salvato.');
 };
-
-// ---------------------------------------------------------------- fotocamera
-let flusso = null, vistaCam = 'fronte', faccia = 'user', timer = null;
-const GUIDA = {
-  fronte: '<circle cx="50" cy="22" r="9"/><path d="M50 31v4M30 42q20-8 40 0M30 42l-8 40M70 42l8 40M34 44l2 46 4 58M66 44l-2 46-4 58M40 90h20"/>',
-  lato: '<circle cx="50" cy="22" r="9"/><path d="M50 31v6M44 40q-4 25 0 50l2 58M56 40q6 25 2 50l-2 58M50 44l4 40"/>',
-};
-window.apriCamera = async function (vista) {
-  vistaCam = vista;
-  $('guida').innerHTML = `<g fill="none" stroke="#3ddc97" stroke-width=".8" stroke-dasharray="2 2" opacity=".8">${GUIDA[vista]}</g>`;
-  $('camtesto').textContent = vista === 'fronte'
-    ? 'Di fronte: mettiti dentro la sagoma, braccia un po\' staccate.'
-    : 'Di lato: girati di profilo, braccia lungo il corpo.';
-  $('camera').classList.add('on');
-  await avviaFlusso();
-};
-async function avviaFlusso() {
-  fermaFlusso();
+let alpha; const caricaAlpha = () => alpha ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'lib/alphatab.js'; s.onload = () => ok(window.alphaTab); s.onerror = () => { alpha = null; no(new Error('lettore')); }; document.head.append(s); });
+$('#file').onchange = async ev => {
+  const f = ev.target.files[0]; ev.target.value = ''; const box = $('#tracce'); box.textContent = ''; if (!f) return; const p = document.createElement('p'); p.className = 'nota'; p.textContent = 'Leggo il file.'; box.append(p);
   try {
-    flusso = await navigator.mediaDevices.getUserMedia({ video: { facingMode: faccia, width: { ideal: 1080 }, height: { ideal: 1920 } }, audio: false });
-    $('video').srcObject = flusso;
-    await $('video').play();
-    $('camera').classList.toggle('selfie', faccia === 'user');
-  } catch (e) {
-    chiudiCamera();
-    alertino('Non riesco ad aprire la fotocamera. Controlla i permessi, oppure usa una foto dalla Galleria.');
-  }
-}
-function fermaFlusso() { if (flusso) flusso.getTracks().forEach(t => t.stop()); flusso = null; }
-window.giraCamera = () => { faccia = faccia === 'user' ? 'environment' : 'user'; avviaFlusso(); };
-window.chiudiCamera = function () {
-  clearInterval(timer); timer = null;
-  $('conto').textContent = '';
-  $('scatta').disabled = false;
-  fermaFlusso();
-  $('camera').classList.remove('on');
+    const at = await caricaAlpha(), sc = at.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(await f.arrayBuffer()), new at.Settings()), tr = M.tracceGP(sc);
+    if (!tr.length) { p.textContent = 'In questo file non c\'è una traccia per chitarra a sei corde.'; return; }
+    if (!sc.title) sc.title = f.name.replace(/\.[^.]+$/, '');
+    p.textContent = tr.length > 1 ? 'Quale chitarra vuoi imparare?' : 'Trovata la chitarra:';
+    const z = document.createElement('div'); z.className = 'azioni'; box.append(z);
+    for (const t of tr) { const b = document.createElement('button'); b.className = 'vuoto'; b.textContent = t.nome; b.onclick = () => { const x = M.daGP(sc, t.i); if (x) { aggiungi(x); box.textContent = ''; } else p.textContent = 'Questa traccia è vuota, scegline un\'altra.'; }; z.append(b); }
+  } catch (e) { console.warn(e); p.textContent = 'Non riesco a leggere questo file. Prova con un .gp5 o .gp dello stesso brano.'; }
 };
-let audio;
-function bip(alto) {
-  try {
-    audio = audio || new AudioContext();
-    const o = audio.createOscillator(), g = audio.createGain();
-    o.frequency.value = alto ? 1320 : 880; g.gain.value = 0.15;
-    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + (alto ? 0.35 : 0.12));
-  } catch {}
+/* ---------- accordi ---------- */
+const sc = { r: 0, t: '' };
+function mostraAcc(suono) {
+  const a = M.accordo(sc.r, sc.t), occ = M.ditaDaAccordo(a), note = a.tasti.map((f, k) => [k + 1, f]).filter(n => n[1] >= 0);
+  let p = 99; for (let d = 1; d < 5; d++) if (occ[d]) p = Math.min(p, Math.max(1, occ[d].f - d + 1)); 
+  scena.mostra({ dita: occ, pos: occ[1] ? occ[1].f : p, vuote: note.filter(n => !n[1]).map(n => n[0]), mute: a.tasti.map((f, k) => f < 0 ? k + 1 : 0).filter(Boolean) });
+  $('#titolo b').textContent = `${M.NOTE_IT[sc.r]} ${M.TIPI.find(x => x[0] === sc.t)[1].toLowerCase()}`; $('#titolo span').textContent = a.nome + ', dal Mi basso: ' + [...a.tasti].reverse().map(f => f < 0 ? '×' : f).join(' ');
+  $$('#radici button').forEach((b, k) => b.setAttribute('aria-pressed', k === sc.r)); $$('#tipi button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === sc.t));
+  if (suono) { const t = S.audio().currentTime + 0.02; [...note].reverse().forEach(([c, f], k) => S.pizzica(c, M.ACCORDATURA[c - 1] + f, t + k * 0.05, 0.75)); scena.pizzica(note.map(n => n[0])); }
 }
-window.contoAllaRovescia = function () {
-  if (timer) return;
-  let n = 10;
-  $('scatta').disabled = true;
-  $('conto').textContent = n;
-  bip(false);
-  timer = setInterval(async () => {
-    n--;
-    if (n > 0) { $('conto').textContent = n; bip(false); return; }
-    clearInterval(timer); timer = null;
-    $('conto').textContent = '';
-    bip(true);
-    const v = $('video');
-    const c = ridimensiona(v, v.videoWidth, v.videoHeight);
-    chiudiCamera();
-    await analizzaFoto(vistaCam, c);
-  }, 1000);
-};
+M.NOTE_IT.forEach((n, k) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { sc.r = k; mostraAcc(true); }; $('#radici').append(b); });
+M.TIPI.forEach(([t, n]) => { const b = document.createElement('button'); b.textContent = n; b.dataset.t = t; b.onclick = () => { sc.t = t; mostraAcc(true); }; $('#tipi').append(b); });
+$('#suonaAcc').onclick = () => mostraAcc(true);
+function cambiaModo(m) { modo = m; const a = m === 'accordi'; $('#accordi').hidden = !a; for (const q of ['#istr', '#tab', '#comandi']) $(q).hidden = a; $('#btAccordi').setAttribute('aria-pressed', a); if (a) $('#ripeti').hidden = true; else aggRipeti(); misura(); }
+function modoBrano() { if (modo !== 'brano') cambiaModo('brano'); }
+$('#btAccordi').onclick = () => { if (modo === 'accordi') { cambiaModo('brano'); $('#titolo b').textContent = brano.titolo; $('#titolo span').textContent = brano.autore; mostraEv(i); disegnaTab(); } else { ferma(); cambiaModo('accordi'); mostraAcc(false); } };
 
-// --------------------------------------------------------------- calcoli
-let ultimo = null;
-function num(id) { const v = parseFloat(String($(id).value).replace(',', '.')); return isNaN(v) ? null : v; }
+/* ---------- comandi ---------- */
+$('#play').onclick = () => suona ? ferma() : via(); $('#ind').onclick = () => passo(-1); $('#ava').onclick = () => passo(1);
+const testoVel = () => { $('#velT').textContent = `Velocità ${opz.vel}%`; }; $('#velR').value = opz.vel; testoVel();
+$('#velR').oninput = e => { const p = pos; opz.vel = +e.target.value; testoVel(); if (suona) { S.silenzio(); ancora = S.audio().currentTime - p * spb(); prossimoEv = evA(p); prossimoClic = Math.ceil(p - (brano.levare || 0)); } salvaOpz(); };
+const nBatt = () => Math.max(1, Math.ceil((brano.fine - (brano.levare || 0)) / M.quartiBattuta(brano) - 0.01));
+function aggRipeti() { $('#btRip').setAttribute('aria-pressed', !!ripeti); $('#ripeti').hidden = !ripeti; if (ripeti) { $('#rA').textContent = ripeti.a; $('#rB').textContent = ripeti.b; } }
+$('#btRip').onclick = () => { const era = suona; ferma(); if (ripeti) ripeti = null; else { const b = Math.max(1, Math.min(nBatt(), Math.floor((pos - (brano.levare || 0)) / M.quartiBattuta(brano) + 0.001) + 1)); ripeti = { a: b, b: Math.min(nBatt(), b + 1) }; } aggRipeti(); disegnaTab(); if (era) via(); };
+$('#ripeti').onclick = e => { const k = e.target.dataset?.r; if (!k) return; ferma(); const v = k[1] === '+' ? 1 : -1; if (k[0] === 'a') { ripeti.a = Math.max(1, Math.min(nBatt(), ripeti.a + v)); ripeti.b = Math.max(ripeti.a, ripeti.b); } else ripeti.b = Math.max(ripeti.a, Math.min(nBatt(), ripeti.b + v)); aggRipeti(); pos = estremi()[0]; mostraEv(evA(pos)); disegnaTab(); };
+$('#viste').onclick = e => { const v = e.target.dataset?.v; if (!v) return; opz.vista = v; salvaOpz(); aggViste(); scena.impostaVista(v); };
+const aggViste = () => $$('#viste button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === opz.vista));
+const aggMano = () => { scena.mano = opz.mano; scena.sporco = true; $('#btMano').textContent = opz.mano === 1 ? 'Mano piena' : opz.mano ? 'Mano trasparente' : 'Solo numeri'; };
+$('#btMano').onclick = () => { opz.mano = opz.mano === 1 ? 0.42 : opz.mano ? 0 : 1; salvaOpz(); aggMano(); };
+$('#btBrani').onclick = $('#titolo').onclick = () => { ferma(); elenca(); $('#dBrani').showModal(); }; $('#btOpz').onclick = () => $('#dOpz').showModal(); $('#btImporta').onclick = () => { esito(''); $('#dImporta').showModal(); };
+$$('[data-chiudi]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
+for (const [id, k] of [['#oMet', 'met'], ['#oConta', 'conta'], ['#oManc', 'manc']]) { $(id).checked = opz[k]; $(id).onchange = e => { opz[k] = e.target.checked; salvaOpz(); scena.mancino = opz.manc; scena.sporco = true; if (suona && k === 'met') prossimoClic = Math.ceil(pos - (brano.levare || 0)); }; }
+addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || $('dialog[open]') || modo !== 'brano') return; if (e.code === 'Space') { e.preventDefault(); suona ? ferma() : via(); } if (e.code === 'ArrowRight') passo(1); if (e.code === 'ArrowLeft') passo(-1); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) ferma(); });
+let invito; addEventListener('beforeinstallprompt', e => { e.preventDefault(); invito = e; $('#installa').hidden = false; }); $('#installa').onclick = async () => { await invito?.prompt(); $('#installa').hidden = true; };
+function misura() { scena.misura(); misuraTab(); } new ResizeObserver(misura).observe($('#palco')); addEventListener('resize', misura);
 
-function calcola() {
-  const p = profilo();
-  const peso = num('peso');
-  const F = foto.fronte?.ris, L = foto.lato?.ris;
-  const manuale = { collo: num('mCollo'), vita: num('mVita'), fianchi: num('mFianchi') };
-  const giro = k => manuale[k] ?? (F?.[k] ? circonferenza(F[k], L?.[k]) : null);
-  const r = {
-    peso, altezza: p.altezza,
-    bmi: bmi(peso, p.altezza),
-    collo: giro('collo'), vita: giro('vita'), fianchi: giro('fianchi'),
-    spalle: F?.spalle ?? null,
-    rapportoV: F?.spalle && F?.vita ? +(F.spalle / F.vita).toFixed(2) : null,
-    fonte: manuale.vita ? 'metro' : (L ? 'foto fronte + lato' : (F ? 'foto di fronte' : null)),
-  };
-  r.grasso = grassoNavy(p.sesso, p.altezza, r.collo, r.vita, r.fianchi);
-  r.magra = r.grasso != null && peso ? +(peso * (1 - r.grasso / 100)).toFixed(1) : null;
-  ultimo = r;
-
-  // BMI subito sotto il peso
-  $('bmiVivo').innerHTML = !p.altezza
-    ? '<span class="avviso">Per il BMI imposta la tua altezza nel <a href="#" onclick="vai(\'profilo\');return false" style="color:inherit">Profilo</a>.</span>'
-    : r.bmi != null
-      ? `BMI <b style="font-size:22px;color:var(--acc)">${fmt(r.bmi)}</b> <span class="mut">· ${fasciaBmi(r.bmi)} · altezza ${fmt(p.altezza, 0)} cm</span>`
-      : '<span class="mut">Scrivi il peso e il BMI compare qui.</span>';
-
-  const caselle = [];
-  if (r.bmi != null) caselle.push(['BMI', fmt(r.bmi), fasciaBmi(r.bmi)]);
-  if (r.grasso != null) caselle.push(['Grasso corporeo', fmt(r.grasso) + '%', 'stima']);
-  if (r.magra != null) caselle.push(['Massa magra', fmt(r.magra) + ' kg', 'peso senza grasso']);
-  if (r.vita != null) caselle.push(['Giro vita', fmt(r.vita, 0) + ' cm', manuale.vita ? 'metro' : 'dalle foto']);
-  if (r.spalle != null) caselle.push(['Spalle', fmt(r.spalle, 0) + ' cm', 'larghezza']);
-  if (r.rapportoV != null) caselle.push(['Spalle / vita', fmt(r.rapportoV, 2), 'più alto = forma a V']);
-  $('numeri').innerHTML = caselle.map(([t, v, s]) => `<div><small>${t}</small><b>${v}</b><small>${s}</small></div>`).join('');
-  $('risultato').hidden = !caselle.length;
-  $('nota').textContent = F && !L && !manuale.vita
-    ? 'Con anche la foto di lato le circonferenze e il grasso corporeo sono più precisi.' : '';
-}
-['peso', 'mCollo', 'mVita', 'mFianchi'].forEach(id => $(id).addEventListener('input', calcola));
-
-function miniatura(canvas) {
-  if (!canvas) return null;
-  return ridimensiona(canvas, canvas.width, canvas.height, 640).toDataURL('image/jpeg', 0.8);
-}
-
-window.salva = async function () {
-  calcola();
-  const r = ultimo;
-  if (!r || (r.peso == null && !foto.fronte && r.vita == null)) { alertino('Scrivi almeno il peso o fai una foto.'); return; }
-  const c = {
-    id: Date.now(), data: new Date().toISOString(), ...r,
-    fotoFronte: miniatura(foto.fronte?.canvas), fotoLato: miniatura(foto.lato?.canvas),
-  };
-  await metti(c);
-  // pulisco per il prossimo controllo
-  foto.fronte = foto.lato = null;
-  for (const v of ['fronte', 'lato']) {
-    const s = $('slot-' + v);
-    s.classList.remove('fatto');
-    s.querySelector('canvas')?.remove();
-    s.querySelector('.mut').hidden = false;
-  }
-  ['peso', 'mCollo', 'mVita', 'mFianchi'].forEach(id => $(id).value = '');
-  $('avvisi').innerHTML = '';
-  $('risultato').hidden = true;
-  vai('andamento');
-};
-
-// ------------------------------------------------------------- andamento
-const METRICHE = [
-  ['peso', 'Peso', 'kg', 1], ['bmi', 'BMI', '', 1], ['grasso', 'Grasso', '%', 1],
-  ['magra', 'Massa magra', 'kg', 1], ['vita', 'Vita', 'cm', 0], ['spalle', 'Spalle', 'cm', 0], ['rapportoV', 'Spalle/vita', '', 2],
-];
-let metrica = 'peso';
-async function disegnaAndamento() {
-  const dati = await tutti();
-  $('metriche').innerHTML = METRICHE.map(([k, t]) => `<button data-k="${k}" class="${k === metrica ? 'on' : ''}">${t}</button>`).join('');
-  $('metriche').querySelectorAll('button').forEach(b => b.onclick = () => { metrica = b.dataset.k; disegnaAndamento(); });
-  const [k, nome, u, dec] = METRICHE.find(m => m[0] === metrica);
-  const pts = dati.filter(c => c[k] != null).map(c => ({ t: c.id, v: c[k] }));
-
-  if (pts.length < 1) {
-    $('grafico').innerHTML = `<div class="vuoto">Nessun dato per "${nome}" ancora.</div>`;
-    $('riassunto').textContent = '';
-  } else {
-    const W = 520, H = 220, m = { l: 40, r: 12, t: 12, b: 26 };
-    let lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v));
-    const pad = (hi - lo) * 0.15 || Math.abs(hi) * 0.02 || 1; lo -= pad; hi += pad;
-    const t0 = pts[0].t, t1 = pts.at(-1).t === t0 ? t0 + 1 : pts.at(-1).t;
-    const X = t => m.l + (t - t0) / (t1 - t0) * (W - m.l - m.r) + (pts.length === 1 ? (W - m.l - m.r) / 2 : 0);
-    const Y = v => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
-    const tick = [lo + pad, (lo + hi) / 2, hi - pad];
-    const data = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
-    $('grafico').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${nome} nel tempo">
-      ${tick.map(v => `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#28313a"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${fmt(v, dec)}</text>`).join('')}
-      <polyline fill="none" stroke="#3ddc97" stroke-width="2.5" stroke-linejoin="round" points="${pts.map(p => X(p.t) + ',' + Y(p.v)).join(' ')}"/>
-      ${pts.map(p => `<circle cx="${X(p.t)}" cy="${Y(p.v)}" r="4" fill="#3ddc97"><title>${data(p.t)}: ${fmt(p.v, dec)} ${u}</title></circle>`).join('')}
-      <text x="${m.l}" y="${H - 6}">${data(pts[0].t)}</text><text x="${W - m.r}" y="${H - 6}" text-anchor="end">${data(pts.at(-1).t)}</text>
-    </svg>`;
-    if (pts.length > 1) {
-      const d = pts.at(-1).v - pts[0].v;
-      const giorni = Math.max(1, Math.round((pts.at(-1).t - pts[0].t) / 864e5));
-      $('riassunto').textContent = `${nome}: ${d > 0 ? '+' : ''}${fmt(d, dec)} ${u} in ${giorni} giorni (da ${fmt(pts[0].v, dec)} a ${fmt(pts.at(-1).v, dec)}).`;
-    } else $('riassunto').textContent = 'Serve almeno un secondo controllo per vedere l\'andamento.';
-  }
-
-  $('lista').innerHTML = dati.length ? dati.slice().reverse().map(c => `<div><span>${new Date(c.id).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-    <span>${c.peso != null ? fmt(c.peso) + ' kg' : ''} ${c.grasso != null ? '· ' + fmt(c.grasso) + '%' : ''}</span>
-    <button data-id="${c.id}">Elimina</button></div>`).join('') : '<div class="vuoto">Ancora nessun controllo.</div>';
-  $('lista').querySelectorAll('button').forEach(b => b.onclick = async () => {
-    if (confirm('Eliminare questo controllo?')) { await togli(+b.dataset.id); disegnaAndamento(); }
-  });
-}
-
-// ------------------------------------------------------------- coach IA
-const MODELLI = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-lite-latest'];
-function md(t) {
-  const esc = x => x.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-  return esc(t).split(/\n+/).filter(Boolean).map(r => '<p style="margin:0 0 8px">' + r.replace(/^[-*]\s+/, '• ').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>') + '</p>').join('');
-}
-window.chiediCoach = async function () {
-  const p = profilo();
-  if (!p.chiave) { $('coach').innerHTML = '<p class="avviso">Metti la chiave Gemini nel Profilo.</p>'; return; }
-  const dati = (await tutti()).slice(-12).map(c => ({
-    data: new Date(c.id).toISOString().slice(0, 10), peso: c.peso, bmi: c.bmi, grasso_pct: c.grasso, massa_magra: c.magra,
-    vita_cm: c.vita, collo_cm: c.collo, fianchi_cm: c.fianchi, spalle_cm: c.spalle, spalle_su_vita: c.rapportoV, fonte_misure: c.fonte,
-  }));
-  if (!dati.length) { $('coach').innerHTML = '<p class="avviso">Salva almeno un controllo.</p>'; return; }
-  const testo = `Sei un personal trainer esperto, onesto e incoraggiante. Una persona (${p.sesso === 'F' ? 'donna' : 'uomo'}, ${p.altezza} cm) si allena in palestra e segue il suo corpo con questa app.
-Questi sono i suoi controlli (le misure "foto" sono stime con qualche cm di errore, quelle "metro" sono più precise):
-${JSON.stringify(dati)}
-Scrivi in italiano semplice, frasi brevi, massimo 150 parole:
-**Come stai andando** – cosa dicono i numeri (tendenze, non singoli valori: peso, grasso, massa magra, vita, spalle/vita).
-**Cosa significa** – se sta mettendo muscolo, perdendo grasso o entrambi.
-**Prossimo passo** – 1-2 consigli pratici di allenamento o abitudini. Niente diete estreme, niente numeri di calorie.
-Se i dati sono pochi, dillo e spiega cosa misurare.`;
-  $('coachBtn').disabled = true;
-  $('coach').innerHTML = '<p class="mut">Il coach sta guardando i tuoi numeri…</p>';
-  let errore = '';
-  for (const m of MODELLI) {
-    try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': p.chiave },
-        body: JSON.stringify({ contents: [{ parts: [{ text: testo }] }], generationConfig: { temperature: 0.5, maxOutputTokens: 2048 } }),
-      });
-      const j = await r.json();
-      if (!r.ok) {
-        errore = j.error?.message || ('errore ' + r.status);
-        if (r.status === 400 || r.status === 401 || r.status === 403) break;
-        continue;
-      }
-      const out = (j.candidates?.[0]?.content?.parts || []).map(x => x.text || '').join('').trim();
-      if (out) { $('coach').innerHTML = md(out); $('coachBtn').disabled = false; return; }
-    } catch (e) { errore = 'niente connessione'; }
-  }
-  $('coach').innerHTML = `<p class="avviso">Il coach non ha risposto (${errore.slice(0, 120)}). Controlla la chiave nel Profilo.</p>`;
-  $('coachBtn').disabled = false;
-};
-
-// ------------------------------------------------------------- confronto
-let vistaConf = 'fronte';
-document.querySelectorAll('#t-confronta .chips button').forEach(b => b.onclick = () => {
-  vistaConf = b.dataset.v;
-  document.querySelectorAll('#t-confronta .chips button').forEach(x => x.classList.toggle('on', x === b));
-  mostraConfronto();
-});
-let datiConf = [];
-async function preparaConfronto() {
-  datiConf = await tutti();
-  const op = datiConf.map((c, i) => `<option value="${i}">${new Date(c.id).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: '2-digit' })}</option>`).join('');
-  $('cA').innerHTML = $('cB').innerHTML = op;
-  if (datiConf.length) { $('cA').value = 0; $('cB').value = datiConf.length - 1; }
-  mostraConfronto();
-}
-$('cA').onchange = $('cB').onchange = () => mostraConfronto();
-function mostraConfronto() {
-  const a = datiConf[$('cA').value], b = datiConf[$('cB').value];
-  if (!a || !b) { $('diff').innerHTML = '<tr><td>Salva almeno un controllo per confrontare.</td></tr>'; $('iA').removeAttribute('src'); $('iB').removeAttribute('src'); return; }
-  const k = vistaConf === 'fronte' ? 'fotoFronte' : 'fotoLato';
-  a[k] ? $('iA').src = a[k] : $('iA').removeAttribute('src');
-  b[k] ? $('iB').src = b[k] : $('iB').removeAttribute('src');
-  $('diff').innerHTML = '<tr><th></th><th>Prima</th><th>Dopo</th><th>Diff.</th></tr>' + METRICHE.map(([key, t, u, dec]) => {
-    if (a[key] == null && b[key] == null) return '';
-    const d = a[key] != null && b[key] != null ? b[key] - a[key] : null;
-    return `<tr><td>${t}</td><td>${fmt(a[key], dec)}</td><td>${fmt(b[key], dec)}</td><td>${d == null ? '—' : (d > 0 ? '+' : '') + fmt(d, dec)} ${d == null ? '' : u}</td></tr>`;
-  }).join('');
-}
-
-// ------------------------------------------------------------- backup
-window.esporta = async function () {
-  const blob = new Blob([JSON.stringify({ app: 'forma', versione: 1, profilo: { ...profilo(), chiave: undefined }, controlli: await tutti() })], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `forma-copia-${new Date().toISOString().slice(0, 10)}.json`;
-  a.click();
-};
-$('importa').onchange = async e => {
-  const f = e.target.files[0];
-  if (!f) return;
-  try {
-    const d = JSON.parse(await f.text());
-    if (d.app !== 'forma') throw 0;
-    if (d.profilo?.altezza) localStorage.setItem('forma-profilo', JSON.stringify(d.profilo));
-    for (const c of d.controlli || []) await metti(c);
-    caricaProfilo();
-calcola();
-    vai('andamento');
-  } catch { alertino('Questo file non è una copia di Forma.'); }
-};
-window.cancellaTutto = async function () {
-  if (!confirm('Cancellare tutte le foto e le misure da questo telefono?')) return;
-  await tx('readwrite', s => s.clear());
-  localStorage.removeItem('forma-profilo');
-  caricaProfilo();
-calcola();
-  vai('profilo');
-};
-
-// ------------------------------------------------------------- app installabile
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
-let invito = null;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); invito = e; $('installa').hidden = false; });
-$('installa').onclick = async () => { if (!invito) return; invito.prompt(); await invito.userChoice; invito = null; $('installa').hidden = true; };
-
-caricaProfilo();
-calcola();
+await Promise.all([document.fonts.load('700 20px "Barlow Condensed"'), document.fonts.load('500 14px "Barlow Condensed"')]).catch(() => {});
+scena.mancino = opz.manc; scena.radice.remove(scena.g); scena.segni(); aggMano(); aggViste(); scena.impostaVista(opz.vista, true); misura(); apri(opz.brano); scena.cx = scena.cxV; requestAnimationFrame(giro);
+window.manico = { scena, apri, passo, mostraEv, carica, M, aggiungi, get brano() { return brano; }, get pos() { return pos; }, get i() { return i; }, get suona() { return suona; } };
+if ('serviceWorker' in navigator && !window.Capacitor) navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});

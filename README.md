@@ -1,10 +1,17 @@
-# Forma
+# Manico
 
-Web app per seguire come cambia il corpo con la palestra: peso, BMI, grasso corporeo stimato, giro vita, spalle e foto prima/dopo.
+App per imparare le canzoni alla chitarra: il tab scorre e una mano in 3D mostra dove mettere ogni dito.
 
-- La fotocamera trova 33 punti del corpo e la sagoma con **MediaPipe Pose**, direttamente nel telefono.
-- Con l'altezza come metro, misura spalle, collo, vita e fianchi; con la foto di lato stima anche le circonferenze.
-- Grasso corporeo col metodo U.S. Navy (col metro da sarta è più preciso).
-- **Foto e misure restano solo nel telefono** (IndexedDB): niente viene caricato online.
+- `app/musica.js`: accordi, calcolo delle dita più comode, lettura di tab, accordi e file Guitar Pro
+- `app/scena.js`: chitarra e mano in 3D (three.js)
+- `app/suono.js`: suono della corda, calcolato nel telefono
+- `app/brani.js`: brani di pubblico dominio e tradizionali
 
-App: https://riccardopresti88-glitch.github.io/Tempu/
+Funziona senza rete. Le canzoni importate restano solo nel telefono.
+
+App web: https://riccardopresti88-glitch.github.io/Tempu/
+APK Android: https://github.com/riccardopresti88-glitch/Tempu/releases/download/manico/Manico.apk
+
+La vecchia app Forma è nel ramo `forma-app`; il suo APK è ancora tra le Releases.
+
+Librerie: three.js (MIT), alphaTab (MPL-2.0), Barlow Condensed (OFL).

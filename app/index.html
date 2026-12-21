@@ -1,222 +1,147 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#101418">
-<title>Forma</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Manico</title>
+<meta name="theme-color" content="#0c2a24">
+<meta name="description" content="Impara le canzoni alla chitarra: tab e mano in 3D.">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
-<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <style>
-  :root{--bg:#101418;--card:#181e24;--line:#28313a;--txt:#eef2f5;--mut:#8b98a5;--acc:#3ddc97;--acc2:#ffb347;--err:#ff7a6b}
-  *{box-sizing:border-box}
-  html,body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-  main{max-width:560px;margin:0 auto;padding:16px 16px 96px}
-  header{display:flex;justify-content:space-between;align-items:baseline;margin:4px 0 14px}
-  h1{margin:0;font-size:26px;letter-spacing:.5px}
-  h1 span{color:var(--acc)}
-  h2{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--mut);margin:0 0 10px;font-weight:600}
-  .mut{color:var(--mut);font-size:14px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:14px}
-  label{display:block;font-size:14px;color:var(--mut);margin:8px 0 4px}
-  input,select{width:100%;background:#0d1114;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:17px}
-  button{background:var(--line);color:var(--txt);border:0;border-radius:12px;padding:12px 16px;font-size:16px;font-weight:600;cursor:pointer}
-  button.pri{background:var(--acc);color:#05140d}
-  button:disabled{opacity:.45}
-  .row{display:flex;gap:10px}
-  .row>*{flex:1}
-  .tab{display:none}
-  .tab.on{display:block}
-  nav{position:fixed;left:0;right:0;bottom:0;background:#0b0e11ee;border-top:1px solid var(--line);display:flex;justify-content:center;padding:8px 8px calc(8px + env(safe-area-inset-bottom));backdrop-filter:blur(8px)}
-  nav button{flex:1;max-width:140px;background:none;color:var(--mut);font-size:12px;font-weight:600;padding:6px 4px;display:flex;flex-direction:column;align-items:center;gap:2px}
-  nav button b{font-size:20px;line-height:1}
-  nav button.on{color:var(--acc)}
-  .foto{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  .slot{aspect-ratio:3/4;border:2px dashed var(--line);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:8px;position:relative;overflow:hidden;background:#0d1114}
-  .slot canvas,.slot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-  .slot .azioni{position:relative;display:flex;flex-direction:column;gap:6px;width:100%}
-  .slot .azioni button{font-size:14px;padding:9px 6px}
-  .slot.fatto{border-style:solid;border-color:var(--acc)}
-  .slot.fatto .azioni{position:absolute;bottom:6px;left:6px;right:6px}
-  .slot.fatto .azioni button{background:#000a}
-  .num{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
-  .num div{background:#0d1114;border-radius:12px;padding:10px}
-  .num b{display:block;font-size:22px}
-  .num small{color:var(--mut)}
-  .avviso{color:var(--acc2);font-size:14px;margin:6px 0 0}
-  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-  .chips button{padding:7px 12px;font-size:14px;border-radius:99px}
-  .chips button.on{background:var(--acc);color:#05140d}
-  svg text{fill:var(--mut);font-size:11px}
-  table{width:100%;border-collapse:collapse;font-size:15px}
-  td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right}
-  td:first-child,th:first-child{text-align:left;color:var(--mut);font-weight:500}
-  .su{color:var(--acc)} .giu{color:var(--acc2)}
-  #camera{position:fixed;inset:0;background:#000;z-index:10;display:none}
-  #camera.on{display:block}
-  #camera video{width:100%;height:100%;object-fit:cover}
-  #camera.selfie video{transform:scaleX(-1)}
-  #guida{position:absolute;inset:0;pointer-events:none}
-  #conto{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;font-weight:800;color:#fff;text-shadow:0 0 30px #000;pointer-events:none}
-  #camtesto{position:absolute;top:calc(14px + env(safe-area-inset-top));left:16px;right:16px;text-align:center;background:#000a;border-radius:12px;padding:8px;font-size:15px}
-  #cambar{position:absolute;bottom:calc(20px + env(safe-area-inset-bottom));left:16px;right:16px;display:flex;gap:10px}
-  #cambar button{flex:1}
-  #attesa{position:fixed;inset:0;background:#000c;z-index:20;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;text-align:center;padding:24px}
-  #attesa.on{display:flex}
-  .spin{width:42px;height:42px;border:4px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:g 1s linear infinite}
-  @keyframes g{to{transform:rotate(360deg)}}
-  .confronto{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  .confronto img{width:100%;border-radius:12px;background:#0d1114;aspect-ratio:3/4;object-fit:contain}
-  .vuoto{color:var(--mut);text-align:center;padding:20px 0}
-  .lista div{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
-  .lista button{padding:4px 10px;font-size:13px}
+@font-face{font-family:"Barlow Condensed";font-weight:500;src:url(font/barlow-condensed-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:700;src:url(font/barlow-condensed-latin-700-normal.woff2) format("woff2")}
+:root{--fodera:#12382f;--fondo:#0c2a24;--velluto:#1d4b40;--carta:#e4ede5;--inchiostro:#10241f;--salvia:#a9c7bb;--d1:#ffd23f;--d2:#ff7a59;--d3:#5cc3ff;--d4:#d59bff}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:var(--fondo);color:var(--carta);font:500 18px/1.3 "Barlow Condensed",system-ui,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;touch-action:manipulation;min-height:44px}
+:focus-visible{outline:3px solid var(--d3);outline-offset:2px}
+[hidden]{display:none!important}
+#app{height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:4px;padding:6px 8px 6px 14px}
+#titolo{flex:1;min-width:0;text-align:left;line-height:1.1;padding:2px 0}
+#titolo b{display:block;font-size:23px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#titolo span{font-size:16px;color:var(--salvia);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.voce{padding:0 11px;font-size:19px;border-radius:8px}
+.voce[aria-pressed=true]{background:var(--carta);color:var(--inchiostro)}
+#palco{position:relative;min-height:0;background:var(--fodera)}
+#tela{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.sopra{position:absolute;display:flex;background:rgba(8,28,24,.72);border-radius:9px}
+#viste{left:8px;top:8px}#btMano{right:8px;top:8px;padding:0 13px}
+#viste button{padding:0 11px;border-radius:9px;color:var(--salvia)}
+#viste button[aria-pressed=true]{color:var(--inchiostro);background:var(--carta)}
+#istr{height:80px;padding:6px 12px;display:flex;gap:16px;align-items:center;white-space:nowrap;overflow:hidden}
+#istr div{display:flex;flex-wrap:wrap;gap:5px 16px}
+.dito{display:flex;align-items:center;gap:7px;font-size:19px}
+.dito i{font-style:normal;font-weight:700;width:27px;height:27px;border-radius:50%;display:grid;place-items:center;color:var(--inchiostro);font-size:19px;flex:none}
+.dito.tenuto{opacity:.55}
+.vuota i{background:none;color:var(--carta);border:2px solid var(--carta);font-size:16px}
+#acc{min-width:52px;font-size:30px;font-weight:700}
+#tab{height:164px;background:var(--carta);width:100%;touch-action:none;display:block}
+#comandi{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:9px 12px 11px}
+#centro{display:flex;align-items:center;gap:6px}
+#centro button{width:54px;height:54px;display:grid;place-items:center;border-radius:50%}
+#play{width:64px!important;height:64px!important;background:var(--carta);color:var(--inchiostro)}
+svg{width:28px;height:28px;fill:currentColor;display:block}
+#vel{white-space:nowrap;display:flex;flex-direction:column;align-items:flex-start;gap:0;font-size:17px}
+#vel input,#ripeti input{width:100%}
+input[type=range]{accent-color:var(--carta);height:26px;background:none}
+#btRip{justify-self:end;padding:0 14px;border-radius:9px;background:var(--velluto)}
+#btRip[aria-pressed=true]{background:var(--carta);color:var(--inchiostro)}
+#ripeti{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(8,28,24,.9);border-radius:10px;padding:4px 6px;display:flex;justify-content:space-between;align-items:center;gap:4px}
+#ripeti div{display:flex;align-items:center}#ripeti button{width:44px;font-size:25px}#ripeti output{min-width:24px;text-align:center;font-weight:700;font-size:21px}
+#accordi{padding:4px 0 12px;grid-row:3/6}
+#accordi .riga{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;padding:6px 12px}
+#accordi .tipi{grid-template-columns:repeat(4,1fr)}
+#accordi .riga button{background:var(--velluto);border-radius:8px;font-size:20px;min-height:46px}
+#accordi .riga button[aria-pressed=true]{background:var(--carta);color:var(--inchiostro);font-weight:700}
+#suonaAcc{margin:6px 12px 0;width:calc(100% - 24px);background:var(--carta);color:var(--inchiostro);border-radius:9px;font-weight:700;font-size:21px;min-height:50px}
+dialog{border:0;padding:0;width:100vw;max-width:640px;height:100dvh;max-height:none;margin:0 auto;background:var(--fondo);color:var(--carta)}
+dialog::backdrop{background:rgba(4,16,13,.7)}
+.foglio{height:100%;overflow:auto;padding:calc(10px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom))}
+.testa{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+h1{font-size:32px;font-weight:700}h2{font-size:22px;font-weight:700;margin:22px 0 2px}
+.brano{display:flex;width:100%;text-align:left;align-items:center;border-bottom:1px solid var(--velluto)}
+.brano button:first-child{flex:1;text-align:left;padding:10px 0;font-size:21px;line-height:1.15}
+.brano small{display:block;font-size:16px;color:var(--salvia)}
+.pieno{background:var(--carta);color:var(--inchiostro);border-radius:9px;padding:0 18px;font-weight:700;min-height:50px;font-size:20px}
+.vuoto{border:2px solid var(--salvia);border-radius:9px;padding:0 18px;min-height:50px;font-size:20px}
+label.campo{display:block;margin-top:14px;color:var(--salvia)}
+.campo input,.campo textarea,.campo select{display:block;width:100%;margin-top:4px;background:var(--fodera);border:1.5px solid var(--velluto);border-radius:8px;padding:10px;color:var(--carta);font-size:18px}
+.campo textarea{height:190px;font:14px/1.35 ui-monospace,"Roboto Mono",monospace;white-space:pre;overflow:auto}
+.azioni{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+p.nota{color:var(--salvia);margin-top:8px;max-width:60ch}
+#esito{margin-top:12px;color:var(--d1);min-height:24px}
+.scelta{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--velluto);font-size:20px;gap:14px}
+.scelta small{display:block;font-size:16px;color:var(--salvia)}.scelta input{width:26px;height:26px;accent-color:var(--d3);flex:none}
+@media (max-width:400px){.dito{font-size:17px;gap:5px}#istr{gap:10px}#istr div{gap:5px 11px}.voce{padding:0 8px}#vel{font-size:16px}}
+@media (orientation:landscape) and (max-height:560px){
+ #app{grid-template-columns:minmax(0,1fr) 210px;grid-template-rows:auto minmax(0,1fr) auto}
+ #palco{grid-column:1;grid-row:1/3}header{grid-column:2;grid-row:1;flex-wrap:wrap;padding:6px 8px}#titolo{flex-basis:100%}
+ #istr{grid-column:2;grid-row:2;flex-direction:column;align-items:flex-start;height:auto;overflow:auto;gap:5px}#tab{grid-column:1;grid-row:3;height:118px}
+ #comandi{grid-column:2;grid-row:3;grid-template-columns:1fr auto;gap:2px 8px;padding:4px 10px}#centro{grid-column:1/3;grid-row:1;justify-content:center}#centro button{width:46px;height:46px}#play{width:52px!important;height:52px!important}
+ #accordi{grid-column:2;grid-row:2/4;overflow:auto}#accordi .riga{grid-template-columns:repeat(3,1fr);padding:4px 8px}.voce{padding:0 8px}
+}
 </style>
 </head>
 <body>
-<main>
+<div id="app">
   <header>
-    <h1>For<span>ma</span></h1>
-    <span class="mut" id="sotto">il tuo corpo, settimana per settimana</span>
+    <button id="titolo" aria-label="Cambia brano"><b></b><span></span></button>
+    <button class="voce" id="btBrani">Brani</button>
+    <button class="voce" id="btAccordi" aria-pressed="false">Accordi</button>
+    <button class="voce" id="btOpz" aria-label="Opzioni"><svg viewBox="0 0 24 24"><path d="M4 6h9.2a3 3 0 0 1 5.6 0H20v2h-1.2a3 3 0 0 1-5.6 0H4zm0 10h1.2a3 3 0 0 1 5.6 0H20v2h-9.2a3 3 0 0 1-5.6 0H4z"/></svg></button>
   </header>
-
-  <!-- ============ CONTROLLO ============ -->
-  <section class="tab on" id="t-oggi">
-    <div class="card" id="primaVolta" hidden>
-      <h2>Prima di iniziare</h2>
-      <p style="margin:0 0 10px">Serve la tua altezza: è il metro con cui l'app misura tutto il resto nelle foto.</p>
-      <button class="pri" onclick="vai('profilo')">Imposta il profilo</button>
-    </div>
-
-    <div class="card">
-      <h2>1 · Peso di oggi</h2>
-      <label for="peso">Peso (kg), meglio al mattino a stomaco vuoto</label>
-      <input id="peso" type="number" inputmode="decimal" step="0.1" min="30" max="250" placeholder="es. 78,4">
-      <div id="bmiVivo" style="margin-top:10px;font-size:15px"></div>
-    </div>
-
-    <div class="card">
-      <h2>2 · Foto</h2>
-      <p class="mut" style="margin:0 0 10px">Appoggia il telefono a circa 2,5 metri, all'altezza della pancia. Vestiti aderenti, tutto il corpo nella foto, braccia un po' staccate dai fianchi. Stessa luce e stesso posto ogni volta.</p>
-      <div class="foto">
-        <div class="slot" id="slot-fronte">
-          <div class="mut">Di fronte</div>
-          <div class="azioni"><button onclick="apriCamera('fronte')">📷 Scatta</button><button onclick="scegli('fronte')">🖼️ Galleria</button></div>
-        </div>
-        <div class="slot" id="slot-lato">
-          <div class="mut">Di lato<br><small>(facoltativa, più precisa)</small></div>
-          <div class="azioni"><button onclick="apriCamera('lato')">📷 Scatta</button><button onclick="scegli('lato')">🖼️ Galleria</button></div>
-        </div>
-      </div>
-      <div id="avvisi"></div>
-    </div>
-
-    <div class="card">
-      <h2>3 · Metro da sarta <span style="text-transform:none;letter-spacing:0">(facoltativo)</span></h2>
-      <p class="mut" style="margin:0">Se misuri col metro, questi valori vincono su quelli stimati dalle foto.</p>
-      <div class="row">
-        <div><label for="mCollo">Collo cm</label><input id="mCollo" type="number" inputmode="decimal" step="0.5"></div>
-        <div><label for="mVita">Vita cm</label><input id="mVita" type="number" inputmode="decimal" step="0.5"></div>
-        <div><label for="mFianchi">Fianchi cm</label><input id="mFianchi" type="number" inputmode="decimal" step="0.5"></div>
-      </div>
-    </div>
-
-    <div class="card" id="risultato" hidden>
-      <h2>Risultato</h2>
-      <div class="num" id="numeri"></div>
-      <p class="mut" id="nota" style="margin:10px 0 0"></p>
-    </div>
-
-    <button class="pri" id="salva" style="width:100%" onclick="salva()">Salva il controllo di oggi</button>
-  </section>
-
-  <!-- ============ ANDAMENTO ============ -->
-  <section class="tab" id="t-andamento">
-    <div class="card">
-      <h2>Come sta cambiando</h2>
-      <div class="chips" id="metriche"></div>
-      <div id="grafico"></div>
-      <p class="mut" id="riassunto" style="margin:8px 0 0"></p>
-    </div>
-    <div class="card">
-      <h2>Coach IA</h2>
-      <p class="mut" style="margin:0 0 10px">Gemini legge i tuoi numeri (non le foto) e ti dice come stai andando.</p>
-      <button class="pri" id="coachBtn" style="width:100%" onclick="chiediCoach()">Chiedi un commento</button>
-      <div id="coach" style="margin-top:10px"></div>
-    </div>
-    <div class="card">
-      <h2>Controlli salvati</h2>
-      <div class="lista" id="lista"></div>
-    </div>
-  </section>
-
-  <!-- ============ CONFRONTA ============ -->
-  <section class="tab" id="t-confronta">
-    <div class="card">
-      <h2>Prima e dopo</h2>
-      <div class="row">
-        <div><label for="cA">Prima</label><select id="cA"></select></div>
-        <div><label for="cB">Dopo</label><select id="cB"></select></div>
-      </div>
-      <div class="chips" style="margin:12px 0 10px"><button class="on" data-v="fronte">Di fronte</button><button data-v="lato">Di lato</button></div>
-      <div class="confronto"><img id="iA" alt="Foto prima"><img id="iB" alt="Foto dopo"></div>
-      <table id="diff" style="margin-top:12px"></table>
-    </div>
-  </section>
-
-  <!-- ============ PROFILO ============ -->
-  <section class="tab" id="t-profilo">
-    <div class="card">
-      <h2>Profilo</h2>
-      <label for="altezza">Altezza (cm)</label>
-      <input id="altezza" type="number" inputmode="decimal" step="0.5" placeholder="es. 178">
-      <label for="sesso">Sesso (serve alla formula del grasso corporeo)</label>
-      <select id="sesso"><option value="M">Uomo</option><option value="F">Donna</option></select>
-      <label for="chiave">Chiave Gemini (facoltativa, per il coach IA)</label>
-      <input id="chiave" type="password" autocomplete="off" placeholder="incolla qui la chiave di aistudio.google.com">
-      <button class="pri" style="margin-top:14px;width:100%" onclick="salvaProfilo()">Salva</button>
-    </div>
-    <div class="card">
-      <h2>Le tue foto restano qui</h2>
-      <p style="margin:0 0 10px">Foto e misure sono salvate solo in questo telefono: l'analisi delle foto avviene direttamente qui. Solo se usi il coach IA, i numeri (non le foto) vengono mandati a Gemini di Google. Se cancelli i dati del browser li perdi, quindi ogni tanto fai una copia.</p>
-      <div class="row">
-        <button onclick="esporta()">⬇️ Salva copia</button>
-        <button onclick="document.getElementById('importa').click()">⬆️ Ripristina</button>
-      </div>
-      <input type="file" id="importa" accept="application/json" hidden>
-      <button style="margin-top:10px;width:100%;color:var(--err)" onclick="cancellaTutto()">Cancella tutti i dati</button>
-    </div>
-    <div class="card">
-      <h2>Quanto è preciso</h2>
-      <p class="mut" style="margin:0">Il BMI è esatto: usa peso e altezza. Le misure dalle foto sono stime, con qualche centimetro di errore. Ma se scatti sempre nello stesso modo, mostrano bene in che direzione stai andando. Il grasso corporeo è calcolato col metodo della Marina americana: col metro da sarta è più preciso che con le foto.</p>
-    </div>
-    <button id="installa" hidden style="width:100%" class="pri">📲 Installa Forma sul telefono</button>
-  </section>
-</main>
-
-<nav>
-  <button class="on" data-t="oggi"><b>📸</b>Controllo</button>
-  <button data-t="andamento"><b>📈</b>Andamento</button>
-  <button data-t="confronta"><b>↔️</b>Confronta</button>
-  <button data-t="profilo"><b>👤</b>Profilo</button>
-</nav>
-
-<div id="camera">
-  <video id="video" playsinline muted></video>
-  <svg id="guida" viewBox="0 0 100 160" preserveAspectRatio="xMidYMid meet"></svg>
-  <div id="camtesto"></div>
-  <div id="conto"></div>
-  <div id="cambar">
-    <button onclick="chiudiCamera()">✕</button>
-    <button onclick="giraCamera()">🔄</button>
-    <button class="pri" id="scatta" onclick="contoAllaRovescia()">Scatta tra 10 s</button>
+  <div id="palco">
+    <canvas id="tela" aria-label="Manico della chitarra in 3D con la posizione delle dita"></canvas>
+    <div class="sopra" id="viste" role="group" aria-label="Punto di vista"><button data-v="occhi" aria-pressed="true">I tuoi occhi</button><button data-v="sopra">Dall'alto</button><button data-v="fronte">Di fronte</button></div>
+    <button class="sopra" id="btMano" style="align-items:center">Mano piena</button>
+    <div id="ripeti" hidden><span>&nbsp;Dalla</span><div><button data-r="a-" aria-label="Inizio prima">−</button><output id="rA">1</output><button data-r="a+" aria-label="Inizio dopo">+</button></div><span>alla</span><div><button data-r="b-" aria-label="Fine prima">−</button><output id="rB">1</output><button data-r="b+" aria-label="Fine dopo">+</button></div></div>
   </div>
+  <div id="istr" aria-live="off"></div>
+  <canvas id="tab" aria-label="Tablatura"></canvas>
+  <div id="comandi">
+    <label id="vel"><span id="velT">Velocità 100%</span><input id="velR" type="range" min="25" max="125" step="5" value="100"></label>
+    <div id="centro">
+      <button id="ind" aria-label="Passo indietro"><svg viewBox="0 0 24 24"><path d="M15.5 5v14L5 12z"/><path d="M17 5h2.5v14H17z"/></svg></button>
+      <button id="play" aria-label="Suona"><svg viewBox="0 0 24 24"><path id="playP" d="M7 4v16l13-8z"/></svg></button>
+      <button id="ava" aria-label="Passo avanti"><svg viewBox="0 0 24 24"><path d="M8.5 5v14L19 12z"/><path d="M4.5 5H7v14H4.5z"/></svg></button>
+    </div>
+    <button id="btRip" aria-pressed="false">Ripeti</button>
+  </div>
+  <div id="accordi" hidden><div class="riga" id="radici"></div><div class="riga tipi" id="tipi"></div><button id="suonaAcc">Suona l'accordo</button></div>
 </div>
 
-<div id="attesa"><div class="spin"></div><div id="attesaTesto">Analizzo la foto…</div></div>
-<input type="file" id="galleria" accept="image/*" hidden>
-
+<dialog id="dBrani"><div class="foglio">
+  <div class="testa"><h1>Brani</h1><button class="voce" data-chiudi>Chiudi</button></div>
+  <button class="pieno" id="btImporta">Aggiungi una canzone</button>
+  <div id="lista"></div>
+</div></dialog>
+<dialog id="dImporta"><div class="foglio">
+  <div class="testa"><h1>Aggiungi una canzone</h1><button class="voce" data-chiudi>Chiudi</button></div>
+  <h2>Da un file Guitar Pro</h2>
+  <p class="nota">Il modo più preciso: contiene il ritmo vero. Vanno bene .gp, .gpx, .gp5, .gp4, .gp3 e MusicXML.</p>
+  <div class="azioni"><label class="pieno" style="display:grid;place-items:center;cursor:pointer">Scegli il file<input type="file" id="file" hidden></label></div>
+  <div id="tracce"></div>
+  <h2>Da un testo copiato</h2>
+  <p class="nota">Incolla un tab con le sei righe, oppure solo gli accordi (Am F C G o Lam Fa Do Sol). Il ritmo in questo caso è stimato.</p>
+  <label class="campo">Titolo<input id="iTit" autocomplete="off"></label>
+  <label class="campo">Tab o accordi<textarea id="iTxt" spellcheck="false" autocapitalize="off" placeholder="e|-----0-----|&#10;B|---1---1---|&#10;G|-2-------2-|&#10;D|-----------|&#10;A|0----------|&#10;E|-----------|"></textarea></label>
+  <label class="campo">Battiti al minuto<input id="iBpm" type="number" inputmode="numeric" min="30" max="260" value="80"></label>
+  <div class="azioni"><button class="pieno" id="iOk">Aggiungi</button></div>
+  <p id="esito" role="status"></p>
+</div></dialog>
+<dialog id="dOpz"><div class="foglio">
+  <div class="testa"><h1>Opzioni</h1><button class="voce" data-chiudi>Chiudi</button></div>
+  <label class="scelta"><span>Metronomo<small>Un clic su ogni quarto mentre suona</small></span><input type="checkbox" id="oMet"></label>
+  <label class="scelta"><span>Conto alla rovescia<small>Quattro clic prima di partire</small></span><input type="checkbox" id="oConta"></label>
+  <label class="scelta"><span>Mancino<small>Specchia la chitarra</small></span><input type="checkbox" id="oManc"></label>
+  <h2>Come si legge</h2>
+  <p class="nota">Il numero colorato è il dito: 1 indice, 2 medio, 3 anulare, 4 mignolo. Gli stessi colori sono sulla mano e sul tab. Il cerchio vuoto sul manico mostra dove andrai dopo, lo 0 è una corda da suonare a vuoto, la × una corda da non suonare.</p>
+  <p class="nota">Trascina la chitarra per girarla, pizzica per ingrandire, due tocchi per tornare alla vista di partenza.</p>
+  <div class="azioni"><button class="vuoto" id="installa" hidden>Installa sul telefono</button></div>
+</div></dialog>
 <script type="module" src="app.js"></script>
 </body>
 </html>

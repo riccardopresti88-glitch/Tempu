@@ -27,16 +27,8 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Prepara i file dell'app e il modello del corpo
-        run: |
-          mkdir -p www/mp/wasm
-          cp -r app/* www/
-          npm pack @mediapipe/tasks-vision@0.10.14 --silent
-          tar xzf mediapipe-tasks-vision-0.10.14.tgz
-          cp package/vision_bundle.mjs www/mp/
-          cp package/wasm/* www/mp/wasm/
-          curl -fsSL -o www/mp/pose_landmarker_full.task \
-            https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
+      - name: Prepara i file dell'app
+        run: mkdir -p www && cp -r app/* www/ && rm www/sw.js
 
       - name: Crea il progetto Android (Capacitor)
         run: |
@@ -44,21 +36,18 @@ jobs:
           npm install --no-audit --no-fund @capacitor/core@6.2.0 @capacitor/cli@6.2.0 @capacitor/android@6.2.0
           cat > capacitor.config.json <<'JSON'
           {
-            "appId": "it.rik.forma",
-            "appName": "Forma",
+            "appId": "it.rik.manico",
+            "appName": "Manico",
             "webDir": "www",
-            "android": { "backgroundColor": "#101418" }
+            "android": { "backgroundColor": "#0c2a24" }
           }
           JSON
           npx cap add android
           npx cap sync android
 
-      - name: Permesso fotocamera, icona, versione
+      - name: Icona e versione
         run: |
           command -v convert >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick >/dev/null)
-          M=android/app/src/main/AndroidManifest.xml
-          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n\n    <application#' $M
-          grep -n "CAMERA" $M
           # icona: la stessa della web app
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
           for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
@@ -78,15 +67,15 @@ jobs:
         run: |
           mkdir -p ~/.android && cp android-build/debug.keystore ~/.android/debug.keystore
           cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon -q
-          cp app/build/outputs/apk/debug/app-debug.apk ../Forma.apk
-          ls -la ../Forma.apk
-          keytool -printcert -jarfile ../Forma.apk | grep SHA256: | head -1
+          cp app/build/outputs/apk/debug/app-debug.apk ../Manico.apk
+          ls -la ../Manico.apk
+          keytool -printcert -jarfile ../Manico.apk | grep SHA256: | head -1
           keytool -list -v -keystore ../android-build/debug.keystore -storepass android | grep SHA256: | head -1
 
       - name: Pubblica l'APK da scaricare
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete forma --yes --cleanup-tag 2>/dev/null || true
-          gh release create forma Forma.apk --title "Forma (app Android)" \
-            --notes "Scarica Forma.apk dal telefono e aprila per installarla. Versione 1.${{ github.run_number }}." --latest
+          gh release delete manico --yes --cleanup-tag 2>/dev/null || true
+          gh release create manico Manico.apk --title "Manico (app Android)" \
+            --notes "Scarica Manico.apk dal telefono e aprila per installarla. Versione 1.${{ github.run_number }}." --latest
