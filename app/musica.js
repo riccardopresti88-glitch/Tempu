@@ -181,6 +181,13 @@ export function calcolaDita(brano) {
     const ev = brano.eventi[i];
     ev.dita = st.occ; ev.pos = st.pos || 1;
     ev.ditoNota = ev.note.map(([s, f]) => { if (f <= 0) return 0; for (let d = 1; d < 5; d++) if (copre(st.occ[d], s, f)) return d; return 0; });
+    // due dita sullo stesso punto: resta quello che suona, o il più largo
+    for (let a = 1; a < 5; a++) for (let c = a + 1; c < 5; c++) {
+      const x = ev.dita[a], y = ev.dita[c]; if (!x || !y || x.f !== y.f || x.a < y.b || y.a < x.b) continue;
+      const via = !ev.ditoNota.includes(c) ? c : !ev.ditoNota.includes(a) ? a : (x.a - x.b >= y.a - y.b ? c : a);
+      ev.dita = ev.dita.slice(); ev.dita[via] = null;
+      ev.ditoNota = ev.note.map(([s, f], k) => { if (f <= 0) return 0; for (let d = 1; d < 5; d++) if (copre(ev.dita[d], s, f)) return d; return ev.ditoNota[k] === via ? 0 : ev.ditoNota[k]; });
+    }
     st = st.prec;
   }
   // se si parte con corde a vuoto, la mano aspetta già dove servirà
