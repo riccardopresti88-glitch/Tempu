@@ -127,9 +127,9 @@ async function caricaMiei() {
   try { tue = (await inDb(s => s.getAll())).sort((a, b) => b.id.localeCompare(a.id)); } catch { tue = []; }
   const vecchi = mem.leggi('miei', []); if (vecchi.length && await salvaBrani(vecchi)) localStorage.removeItem('manico-miei');
 }
-const compatta = b => ({ titolo: b.titolo, autore: b.autore, bpm: b.bpm, tempo: b.tempo, levare: b.levare, accordatura: b.accordatura, capo: b.capo, fine: b.fine, eventi: b.eventi.map(e => ({ t: Math.round(e.t * 1000) / 1000, d: Math.round(e.d * 1000) / 1000, note: e.note, acc: e.acc, dir: e.dir, dita: e.dita, pos: e.pos, ditoNota: e.ditoNota })) });
+const compatta = b => ({ dv: 2, titolo: b.titolo, autore: b.autore, bpm: b.bpm, tempo: b.tempo, levare: b.levare, accordatura: b.accordatura, capo: b.capo, fine: b.fine, eventi: b.eventi.map(e => ({ t: Math.round(e.t * 1000) / 1000, d: Math.round(e.d * 1000) / 1000, note: e.note, acc: e.acc, dir: e.dir, dita: e.dita, pos: e.pos, ditoNota: e.ditoNota })) });
 function apri(id) {
-  if (String(id).startsWith('mio')) { const m = miei().find(x => x.id === id); if (m) { if (!m.b.eventi[0].dita) M.calcolaDita(m.b); carica(m.b, id); return; } id = 'inno'; }
+  if (String(id).startsWith('mio')) { const m = miei().find(x => x.id === id); if (m) { if (!m.b.eventi[0].dita || m.b.dv !== 2) { M.calcolaDita(m.b); m.b.dv = 2; inDb(s => s.put(m)).catch(() => {}); } carica(m.b, id); return; } id = 'inno'; }
   const k = Math.max(0, ELENCO.findIndex(e => e.id === id)); carica(BRANI[k](), ELENCO[k].id);
 }
 async function aggiungi(b) {

@@ -160,6 +160,7 @@ export function calcolaDita(brano) {
               let ok = true;
               for (let s = v.b; s <= v.a; s++) if (suonate.has(s) && suonate.get(s) < v.f) ok = false;
               for (const e of usate) { const o = x.occ[e]; if ((e < d && o.f > v.f) || (e > d && o.f < v.f)) ok = false; }
+              for (let e = 1; e < 5; e++) { const o = e < d ? occ[e] : x.occ[e]; if (e !== d && o && o.f === v.f && o.a >= v.b && o.b <= v.a) ok = false; } // già coperto da un altro dito
               if (ok) occ[d] = v;
             }
           }
