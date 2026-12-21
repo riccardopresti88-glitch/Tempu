@@ -7,7 +7,7 @@ const mem = { leggi(k, d) { try { return JSON.parse(localStorage.getItem('manico
 const opz = Object.assign({ met: false, conta: true, manc: false, vel: 100, mano: 1, vista: 'occhi', brano: 'inno' }, mem.leggi('opzioni', {}));
 const salvaOpz = () => mem.scrivi('opzioni', opz);
 
-let brano, i = 0, pos = 0, suona = false, ancora = 0, prossimoEv = 0, prossimoClic = 0, ripeti = null, modo = 'brano', attesa = 0, blocco = null;
+let brano, i = 0, pos = 0, suona = false, ancora = 0, prossimoEv = 0, prossimoClic = 0, ripeti = null, modo = 'home', attesa = 0, blocco = null;
 const scena = new Scena($('#tela'));
 const spb = () => 60 / (brano.bpm * opz.vel / 100);
 const midi = (c, f) => (brano?.accordatura || M.ACCORDATURA)[c - 1] + f + (brano?.capo || 0);
@@ -111,19 +111,29 @@ tab.addEventListener('pointercancel', () => { ditoSu = null; });
 
 /* ---------- brani ---------- */
 function carica(b, id) {
-  ferma(); brano = b; ripeti = null; pos = 0; opz.brano = id; salvaOpz(); aggRipeti();
+  ferma(); brano = b; ripeti = null; pos = 0; opz.brano = id; opz.aperto = true; salvaOpz(); aggRipeti();
   const dist = []; for (let k = 1; k < b.eventi.length; k++) dist.push(b.eventi[k].t - b.eventi[k - 1].t); dist.sort((x, y) => x - y);
   PX = Math.max(38, Math.min(170, 30 / Math.max(0.12, dist[Math.floor(dist.length * 0.08)] || 1)));
-  modoBrano(); $('#titolo b').textContent = b.titolo; $('#titolo span').textContent = b.sotto = [b.autore, b.capo ? `capotasto al ${b.capo}` : '', M.descriviAccordatura(b.accordatura)].filter(Boolean).join(', '); mostraEv(0); disegnaTab();
+  cambiaModo('brano'); $('#titolo b').textContent = b.titolo; $('#titolo span').textContent = b.sotto = [b.autore, b.capo ? `capotasto al ${b.capo}` : '', M.descriviAccordatura(b.accordatura)].filter(Boolean).join(', '); mostraEv(0); disegnaTab();
 }
-const miei = () => mem.leggi('miei', []);
-const compatta = b => ({ titolo: b.titolo, autore: b.autore, bpm: b.bpm, tempo: b.tempo, levare: b.levare, accordatura: b.accordatura, capo: b.capo, fine: b.fine, eventi: b.eventi.map(e => ({ t: Math.round(e.t * 1000) / 1000, d: Math.round(e.d * 1000) / 1000, note: e.note, acc: e.acc, dir: e.dir })) });
+// le canzoni aggiunte stanno in IndexedDB: molto più spazio di localStorage, dita già calcolate comprese
+let tue = [];
+const miei = () => tue;
+const dbP = new Promise((ok, no) => { const r = indexedDB.open('manico', 1); r.onupgradeneeded = () => r.result.createObjectStore('brani', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+dbP.catch(() => {});
+const inDb = fn => dbP.then(db => new Promise((ok, no) => { const t = db.transaction('brani', 'readwrite'), q = fn(t.objectStore('brani')); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error); }));
+async function salvaBrani(v) { tue = [...v, ...tue]; try { await inDb(s => { v.forEach(x => s.put(x)); }); navigator.storage?.persist?.(); return true; } catch { return false; } }
+async function caricaMiei() {
+  try { tue = (await inDb(s => s.getAll())).sort((a, b) => b.id.localeCompare(a.id)); } catch { tue = []; }
+  const vecchi = mem.leggi('miei', []); if (vecchi.length && await salvaBrani(vecchi)) localStorage.removeItem('manico-miei');
+}
+const compatta = b => ({ titolo: b.titolo, autore: b.autore, bpm: b.bpm, tempo: b.tempo, levare: b.levare, accordatura: b.accordatura, capo: b.capo, fine: b.fine, eventi: b.eventi.map(e => ({ t: Math.round(e.t * 1000) / 1000, d: Math.round(e.d * 1000) / 1000, note: e.note, acc: e.acc, dir: e.dir, dita: e.dita, pos: e.pos, ditoNota: e.ditoNota })) });
 function apri(id) {
-  if (String(id).startsWith('mio')) { const m = miei().find(x => x.id === id); if (m) { carica(M.calcolaDita(structuredClone(m.b)), id); return; } id = 'inno'; }
+  if (String(id).startsWith('mio')) { const m = miei().find(x => x.id === id); if (m) { if (!m.b.eventi[0].dita) M.calcolaDita(m.b); carica(m.b, id); return; } id = 'inno'; }
   const k = Math.max(0, ELENCO.findIndex(e => e.id === id)); carica(BRANI[k](), ELENCO[k].id);
 }
-function aggiungi(b) {
-  const id = 'mio' + Date.now(), tutti = miei(); tutti.unshift({ id, b: compatta(b) }); const ok = mem.scrivi('miei', tutti);
+async function aggiungi(b) {
+  const id = 'mio' + Date.now(), ok = await salvaBrani([{ id, b: compatta(b) }]);
   carica(b, ok ? id : 'inno'); $('#dImporta').close(); $('#dBrani').close(); return ok;
 }
 function elenca() {
@@ -134,7 +144,7 @@ function elenca() {
     const h = document.createElement('h2'); h.textContent = n; L.append(h);
     for (const e of v) {
       const r = document.createElement('div'); r.className = 'brano'; const b = document.createElement('button'); b.textContent = e.titolo; const s = document.createElement('small'); s.textContent = e.autore; b.append(s); b.onclick = () => { apri(e.id); $('#dBrani').close(); }; r.append(b);
-      if (e.mio) { const x = document.createElement('button'); x.className = 'voce'; x.textContent = 'Elimina'; x.onclick = () => { if (x.dataset.ok) { mem.scrivi('miei', miei().filter(q => q.id !== e.id)); if (opz.brano === e.id) apri('inno'); elenca(); } else { x.dataset.ok = 1; x.textContent = 'Sicuro?'; } }; r.append(x); }
+      if (e.mio) { const x = document.createElement('button'); x.className = 'voce'; x.textContent = 'Elimina'; x.onclick = () => { if (x.dataset.ok) { tue = tue.filter(q => q.id !== e.id); inDb(s => s.delete(e.id)).catch(() => {}); if (opz.brano === e.id) { opz.brano = 'inno'; salvaOpz(); } elenca(); } else { x.dataset.ok = 1; x.textContent = 'Sicuro?'; } }; r.append(x); }
       L.append(r);
     }
   }
@@ -158,12 +168,12 @@ function elencaDaAggiungere(L) {
   }
 }
 const esito = t => { $('#esito').textContent = t; };
-$('#iOk').onclick = () => {
+$('#iOk').onclick = async () => {
   const t = $('#iTxt').value, tit = $('#iTit').value.trim() || 'Senza titolo', bpm = Math.max(30, Math.min(260, +$('#iBpm').value || 80));
   if (!t.trim()) return esito('Incolla prima un tab o degli accordi.');
   const b = M.daTabTesto(tit, t, bpm) || M.daAccordi(tit, t, bpm, +$('#iDur').value);
   if (!b) return esito('Non trovo né un tab con sei righe né una fila di accordi. Copia tutte e sei le righe, trattini compresi.');
-  const ok = aggiungi(b); $('#iTxt').value = ''; esito(ok ? '' : 'La memoria del telefono è piena: il brano si può suonare ora ma non resta salvato.');
+  const ok = await aggiungi(b); $('#iTxt').value = ''; esito(ok ? '' : 'La memoria del telefono è piena: il brano si può suonare ora ma non resta salvato.');
 };
 let alpha; const caricaAlpha = () => alpha ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'lib/alphatab.js'; s.onload = () => ok(window.alphaTab); s.onerror = () => { alpha = null; no(new Error('lettore')); }; document.head.append(s); });
 $('#file').onchange = async ev => {
@@ -184,7 +194,7 @@ async function importaMolti(ff) {
     p.textContent = `Leggo ${k + 1} di ${ff.length}: ${f.name}`; await new Promise(r => setTimeout(r));
     try { const s = at.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(await f.arrayBuffer()), new at.Settings()), t = M.tracciaMigliore(s), b = t && M.daGP(s, t.i); if (!b) throw 0; if (!s.title) b.titolo = f.name.replace(/\.[^.]+$/, ''); nuovi.push({ id: 'mio' + Date.now() + k, b: compatta(b) }); } catch { no.push(f.name); }
   }
-  const ok = !nuovi.length || mem.scrivi('miei', [...nuovi, ...miei()]); elenca();
+  const ok = !nuovi.length || await salvaBrani(nuovi); elenca();
   p.textContent = !ok ? 'Non c\'è abbastanza spazio per salvarle tutte: prova con meno file alla volta.' : `${nuovi.length === 1 ? 'Aggiunta 1 canzone' : `Aggiunte ${nuovi.length} canzoni`}: le trovi in Brani.${no.length ? ' Non lette: ' + no.join(', ') + '.' : ''}`;
 }
 /* ---------- accordi ---------- */
@@ -200,9 +210,34 @@ function mostraAcc(suono) {
 M.NOTE_IT.forEach((n, k) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { sc.r = k; mostraAcc(true); }; $('#radici').append(b); });
 M.TIPI.forEach(([t, n]) => { const b = document.createElement('button'); b.textContent = n; b.dataset.t = t; b.onclick = () => { sc.t = t; mostraAcc(true); }; $('#tipi').append(b); });
 $('#suonaAcc').onclick = () => mostraAcc(true);
-function cambiaModo(m) { modo = m; const a = m === 'accordi'; $('#accordi').hidden = !a; for (const q of ['#istr', '#tab', '#comandi']) $(q).hidden = a; $('#btAccordi').setAttribute('aria-pressed', a); if (a) $('#ripeti').hidden = true; else aggRipeti(); misura(); }
-function modoBrano() { if (modo !== 'brano') cambiaModo('brano'); }
-$('#btAccordi').onclick = () => { if (modo === 'accordi') { cambiaModo('brano'); $('#titolo b').textContent = brano.titolo; $('#titolo span').textContent = brano.sotto; mostraEv(i); disegnaTab(); } else { ferma(); cambiaModo('accordi'); mostraAcc(false); } };
+function cambiaModo(m) {
+  const da = modo; modo = m; document.body.dataset.modo = m;
+  $('#home').hidden = m !== 'home'; $('header').hidden = m === 'home'; $('#accordi').hidden = m !== 'accordi';
+  for (const q of ['#istr', '#tab', '#comandi']) $(q).hidden = m !== 'brano';
+  if (m === 'brano') aggRipeti(); else $('#ripeti').hidden = true;
+  if (da === 'home' && m !== 'home') { fermaVetrina(); scena.mano = opz.mano; scena.impostaVista(opz.vista); if (!history.state?.dentro) history.pushState({ dentro: true }, ''); }
+  misura();
+}
+/* ---------- menu iniziale ---------- */
+let vetrina = 0, nVetrina = 0; const GIRO = [[0, ''], [9, 'm'], [2, 'm'], [7, '7']];
+function passoVetrina() { const a = M.accordo(...GIRO[nVetrina++ % GIRO.length]), occ = M.ditaDaAccordo(a); scena.mostra({ dita: occ, pos: 1, vuote: [], mute: [] }); scena.pizzica([6, 5, 4, 3, 2, 1].filter(c => a.tasti[c - 1] >= 0)); }
+function fermaVetrina() { clearInterval(vetrina); vetrina = 0; }
+function mostraHome() {
+  ferma(); cambiaModo('home'); scena.mano = 1; scena.impostaVista('occhi');
+  const id = opz.brano, e = ELENCO.find(x => x.id === id) || miei().find(x => x.id === id)?.b;
+  $('#hRiprendi').hidden = !opz.aperto || !e; if (e) $('#hUltimo').textContent = e.titolo;
+  const n = ELENCO.length + miei().length; $('#hQuanti').textContent = `${n} tra canzoni, studi ed esercizi`;
+  passoVetrina(); fermaVetrina(); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) vetrina = setInterval(() => { if (!document.hidden && !$('dialog[open]')) passoVetrina(); }, 2600);
+}
+// così il tasto indietro del telefono chiude il foglio invece di uscire dall'app
+$('#home').addEventListener('click', e => { if (/hBrani|hAggiungi|hOpz/.test(e.target.closest('button')?.id) && !history.state?.dentro) history.pushState({ dentro: true }, ''); }, true);
+$('#hRiprendi').onclick = () => apri(opz.brano);
+$('#hBrani').onclick = () => { elenca(); $('#dBrani').showModal(); };
+$('#hAccordi').onclick = () => { cambiaModo('accordi'); mostraAcc(false); };
+$('#hAggiungi').onclick = () => apriImporta('');
+$('#hOpz').onclick = () => $('#dOpz').showModal();
+$('#btMenu').onclick = () => { if (history.state?.dentro) history.back(); else mostraHome(); };
+addEventListener('popstate', () => { const d = $$('dialog[open]').pop(); if (d) { d.close(); if (modo !== 'home') history.pushState({ dentro: true }, ''); } else if (modo !== 'home') mostraHome(); });
 
 /* ---------- comandi ---------- */
 $('#play').onclick = () => suona ? ferma() : via(); $('#ind').onclick = () => passo(-1); $('#ava').onclick = () => passo(1);
@@ -225,6 +260,6 @@ let invito; addEventListener('beforeinstallprompt', e => { e.preventDefault(); i
 function misura() { scena.misura(); misuraTab(); } new ResizeObserver(misura).observe($('#palco')); addEventListener('resize', misura);
 
 await Promise.all([document.fonts.load('700 20px "Barlow Condensed"'), document.fonts.load('500 14px "Barlow Condensed"')]).catch(() => {});
-scena.mancino = opz.manc; scena.radice.remove(scena.g); scena.segni(); aggMano(); aggViste(); scena.impostaVista(opz.vista, true); misura(); apri(opz.brano); scena.cx = scena.cxV; requestAnimationFrame(giro);
-window.manico = { scena, apri, passo, mostraEv, carica, M, aggiungi, get brano() { return brano; }, get pos() { return pos; }, get i() { return i; }, get suona() { return suona; } };
+scena.mancino = opz.manc; scena.radice.remove(scena.g); scena.segni(); aggMano(); aggViste(); scena.impostaVista('occhi', true); await caricaMiei(); if (history.state?.dentro) history.replaceState(null, ''); mostraHome(); scena.cx = scena.cxV; requestAnimationFrame(giro);
+window.manico = { scena, apri, passo, mostraEv, carica, M, aggiungi, get brano() { return brano; }, get pos() { return pos; }, get i() { return i; }, mostraHome, get miei() { return miei(); }, get suona() { return suona; } };
 if ('serviceWorker' in navigator && !window.Capacitor) navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});

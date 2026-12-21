@@ -25,6 +25,14 @@ header{display:flex;align-items:center;gap:4px;padding:6px 8px 6px 14px}
 #titolo span{font-size:16px;color:var(--salvia);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .voce{padding:0 11px;font-size:19px;border-radius:8px}
 .voce[aria-pressed=true]{background:var(--carta);color:var(--inchiostro)}
+#btMenu{width:44px;display:grid;place-items:center;margin-left:-10px;flex:none}
+#home{grid-row:3/6;padding:14px 20px 12px;display:flex;flex-direction:column}
+#home h1{font-size:46px;line-height:1;margin-bottom:12px}
+#home button:not(.pieno){text-align:left;font-size:23px;font-weight:700;line-height:1.15;padding:10px 0;border-top:1px solid var(--velluto)}
+#home small{display:block;font-size:17px;font-weight:500;color:var(--salvia)}
+#hRiprendi{display:flex;align-items:center;gap:10px;justify-content:space-between;min-height:56px;margin-bottom:12px;font-weight:500}
+#hRiprendi b{font-size:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-modo=home] #palco{grid-row:1/3}[data-modo=home] .sopra{display:none}
 #palco{position:relative;min-height:0;background:var(--fodera)}
 #tela{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
 .sopra{position:absolute;display:flex;background:rgba(8,28,24,.72);border-radius:9px}
@@ -84,6 +92,7 @@ p.nota{color:var(--salvia);margin-top:8px;max-width:60ch}
  #palco{grid-column:1;grid-row:1/3}header{grid-column:2;grid-row:1;flex-wrap:wrap;padding:6px 8px}#titolo{flex-basis:100%}
  #istr{grid-column:2;grid-row:2;flex-direction:column;align-items:flex-start;height:auto;overflow:auto;gap:5px}#tab{grid-column:1;grid-row:3;height:118px}
  #comandi{grid-column:2;grid-row:3;grid-template-columns:1fr auto;gap:2px 8px;padding:4px 10px}#centro{grid-column:1/3;grid-row:1;justify-content:center}#centro button{width:46px;height:46px}#play{width:52px!important;height:52px!important}
+ #home{grid-column:2;grid-row:1/4;overflow:auto;padding:10px 12px}#home h1{font-size:32px}#home button:not(.pieno){font-size:20px;padding:7px 0}#home small{display:none}[data-modo=home] #palco{grid-row:1/4}#hRiprendi span{display:none}[data-modo=home] #app{grid-template-columns:minmax(0,1fr) 260px}
  #accordi{grid-column:2;grid-row:2/4;overflow:auto}#accordi .riga{grid-template-columns:repeat(3,1fr);padding:4px 8px}.voce{padding:0 8px}
 }
 </style>
@@ -91,9 +100,9 @@ p.nota{color:var(--salvia);margin-top:8px;max-width:60ch}
 <body>
 <div id="app">
   <header>
+    <button id="btMenu" aria-label="Torna al menu"><svg viewBox="0 0 24 24"><path d="M14.8 4.6 7.4 12l7.4 7.4 1.7-1.7-5.7-5.7 5.7-5.7z"/></svg></button>
     <button id="titolo" aria-label="Cambia brano"><b></b><span></span></button>
     <button class="voce" id="btBrani">Brani</button>
-    <button class="voce" id="btAccordi" aria-pressed="false">Accordi</button>
     <button class="voce" id="btOpz" aria-label="Opzioni"><svg viewBox="0 0 24 24"><path d="M4 6h9.2a3 3 0 0 1 5.6 0H20v2h-1.2a3 3 0 0 1-5.6 0H4zm0 10h1.2a3 3 0 0 1 5.6 0H20v2h-9.2a3 3 0 0 1-5.6 0H4z"/></svg></button>
   </header>
   <div id="palco">
@@ -102,6 +111,14 @@ p.nota{color:var(--salvia);margin-top:8px;max-width:60ch}
     <button class="sopra" id="btMano" style="align-items:center">Mano piena</button>
     <div id="ripeti" hidden><span>&nbsp;Dalla</span><div><button data-r="a-" aria-label="Inizio prima">−</button><output id="rA">1</output><button data-r="a+" aria-label="Inizio dopo">+</button></div><span>alla</span><div><button data-r="b-" aria-label="Fine prima">−</button><output id="rB">1</output><button data-r="b+" aria-label="Fine dopo">+</button></div></div>
   </div>
+  <nav id="home" hidden>
+    <h1>Manico</h1>
+    <button id="hRiprendi" class="pieno"><span>Riprendi</span><b id="hUltimo"></b></button>
+    <button id="hBrani">Scegli un brano<small id="hQuanti"></small></button>
+    <button id="hAccordi">Impara gli accordi<small>84 accordi, dove mettere ogni dito</small></button>
+    <button id="hAggiungi">Aggiungi una canzone<small>Da file Guitar Pro, tab o accordi</small></button>
+    <button id="hOpz">Opzioni<small>Metronomo, mancino, come si legge</small></button>
+  </nav>
   <div id="istr" aria-live="off"></div>
   <canvas id="tab" aria-label="Tablatura"></canvas>
   <div id="comandi">
