@@ -15,3 +15,5 @@ APK Android: https://github.com/riccardopresti88-glitch/Tempu/releases/download/
 La vecchia app Forma è nel ramo `forma-app`; il suo APK è ancora tra le Releases.
 
 Librerie: three.js (MIT), alphaTab (MPL-2.0), Barlow Condensed (OFL).
+
+Testi completi in `app/licenze.txt`. Nella repo non vanno caricati tab, accordi, testi o file Guitar Pro di canzoni protette.

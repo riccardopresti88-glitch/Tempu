@@ -235,6 +235,7 @@ $('#hRiprendi').onclick = () => apri(opz.brano);
 $('#hBrani').onclick = () => { elenca(); $('#dBrani').showModal(); };
 $('#hAccordi').onclick = () => { cambiaModo('accordi'); mostraAcc(false); };
 $('#hAggiungi').onclick = () => apriImporta('');
+$('#btLic').onclick = async () => { $('#dLic').showModal(); $('#testoLic').textContent = await fetch('licenze.txt').then(r => r.text()).catch(() => 'Testo non disponibile.'); };
 $('#hOpz').onclick = () => $('#dOpz').showModal();
 $('#btMenu').onclick = () => { if (history.state?.dentro) history.back(); else mostraHome(); };
 addEventListener('popstate', () => { const d = $$('dialog[open]').pop(); if (d) { d.close(); if (modo !== 'home') history.pushState({ dentro: true }, ''); } else if (modo !== 'home') mostraHome(); });

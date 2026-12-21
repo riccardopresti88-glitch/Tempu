@@ -1,2 +1,10 @@
 site/
 __pycache__/
+
+# mai caricare file di canzoni
+*.gp
+*.gp3
+*.gp4
+*.gp5
+*.gpx
+*.musicxml
