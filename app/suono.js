@@ -25,8 +25,8 @@ function corda(midi) {
 }
 const attive = new Map(); // una nota per corda: la nuova spegne la vecchia
 let tutte = [];
-export function pizzica(c, midi, quando, forza = 1) {
-  audio(); const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = corda(midi); g.gain.value = 0.5 * forza; s.connect(g).connect(uscita); s.start(quando);
+export function pizzica(c, midi, quando, forza = 1, bend = 0, tempo = 0.2) {
+  audio(); const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = corda(midi); if (bend) { s.playbackRate.setValueAtTime(1, quando); s.playbackRate.linearRampToValueAtTime(Math.pow(2, bend / 12), quando + tempo); } g.gain.value = 0.5 * forza; s.connect(g).connect(uscita); s.start(quando);
   const v = attive.get(c); if (v) v.gain.setTargetAtTime(0, quando, 0.012); attive.set(c, g);
   tutte.push([s, g]); if (tutte.length > 40) tutte.shift();
 }

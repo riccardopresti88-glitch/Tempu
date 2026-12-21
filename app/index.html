@@ -67,6 +67,9 @@ h1{font-size:32px;font-weight:700}h2{font-size:22px;font-weight:700;margin:22px 
 .brano small{display:block;font-size:16px;color:var(--salvia)}
 .pieno{background:var(--carta);color:var(--inchiostro);border-radius:9px;padding:0 18px;font-weight:700;min-height:50px;font-size:20px}
 .vuoto{border:2px solid var(--salvia);border-radius:9px;padding:0 18px;min-height:50px;font-size:20px}
+a.vuoto{display:grid;place-items:center;color:inherit;text-decoration:none}
+details{border-bottom:1px solid var(--velluto);padding:12px 0}#lista details:first-child{margin-top:14px}summary{font-size:21px;font-weight:700;cursor:pointer;min-height:44px}summary small{display:block;font-weight:500;font-size:16px;color:var(--salvia);padding-left:18px}
+.titolo{display:block;width:100%;text-align:left;font-size:20px;padding:6px 18px}
 label.campo{display:block;margin-top:14px;color:var(--salvia)}
 .campo input,.campo textarea,.campo select{display:block;width:100%;margin-top:4px;background:var(--fodera);border:1.5px solid var(--velluto);border-radius:8px;padding:10px;color:var(--carta);font-size:18px}
 .campo textarea{height:190px;font:14px/1.35 ui-monospace,"Roboto Mono",monospace;white-space:pre;overflow:auto}
@@ -120,15 +123,17 @@ p.nota{color:var(--salvia);margin-top:8px;max-width:60ch}
 </div></dialog>
 <dialog id="dImporta"><div class="foglio">
   <div class="testa"><h1>Aggiungi una canzone</h1><button class="voce" data-chiudi>Chiudi</button></div>
+  <label class="campo">Canzone e artista<input id="iTit" autocomplete="off" placeholder="Caruso - Lucio Dalla"></label>
+  <div class="azioni" id="cerca" hidden><a class="vuoto" id="cGP" target="_blank" rel="noopener">Cerca il file Guitar Pro</a><a class="vuoto" id="cAcc" target="_blank" rel="noopener">Cerca gli accordi</a><a class="vuoto" id="cBpm" target="_blank" rel="noopener">Cerca i bpm</a></div>
   <h2>Da un file Guitar Pro</h2>
-  <p class="nota">Il modo più preciso: contiene il ritmo vero. Vanno bene .gp, .gpx, .gp5, .gp4, .gp3 e MusicXML.</p>
-  <div class="azioni"><label class="pieno" style="display:grid;place-items:center;cursor:pointer">Scegli il file<input type="file" id="file" hidden></label></div>
+  <p class="nota">Il modo più preciso: contiene il ritmo vero. Puoi sceglierne anche tanti insieme. Vanno bene .gp, .gpx, .gp5, .gp4, .gp3 e MusicXML.</p>
+  <div class="azioni"><label class="pieno" style="display:grid;place-items:center;cursor:pointer">Scegli uno o più file<input type="file" id="file" multiple hidden></label></div>
   <div id="tracce"></div>
   <h2>Da un testo copiato</h2>
   <p class="nota">Incolla un tab con le sei righe, oppure solo gli accordi (Am F C G o Lam Fa Do Sol). Il ritmo in questo caso è stimato.</p>
-  <label class="campo">Titolo<input id="iTit" autocomplete="off"></label>
   <label class="campo">Tab o accordi<textarea id="iTxt" spellcheck="false" autocapitalize="off" placeholder="e|-----0-----|&#10;B|---1---1---|&#10;G|-2-------2-|&#10;D|-----------|&#10;A|0----------|&#10;E|-----------|"></textarea></label>
   <label class="campo">Battiti al minuto<input id="iBpm" type="number" inputmode="numeric" min="30" max="260" value="80"></label>
+  <label class="campo">Se sono solo accordi, ogni accordo dura<select id="iDur"><option value="4">4 battiti</option><option value="2">2 battiti</option><option value="3">3 battiti, valzer</option></select></label>
   <div class="azioni"><button class="pieno" id="iOk">Aggiungi</button></div>
   <p id="esito" role="status"></p>
 </div></dialog>

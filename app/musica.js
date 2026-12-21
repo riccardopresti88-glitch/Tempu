@@ -83,7 +83,7 @@ function assegnazioni(note) {
   const ris = [];
   const prova = (i, occ, ult, costo) => {
     if (i === pre.length) { ris.push({ occ, costo }); return; }
-    const [s, f] = pre[i];
+    const [s, f, tira] = pre[i];
     if (ult && occ[ult].f === f) { // stesso dito: barré
       const o = occ[ult], a = Math.max(o.a, s), b = Math.min(o.b, s);
       if (!note.some(n => n[0] < a && n[0] > b && n[1] < f)) {
@@ -93,7 +93,7 @@ function assegnazioni(note) {
     }
     for (let d = ult + 1; d <= 4; d++) {
       const nuovo = occ.slice(); nuovo[d] = { f, a: s, b: s };
-      prova(i + 1, nuovo, d, costo + [0, 0, 0.02, 0.12, 0.4][d]);
+      prova(i + 1, nuovo, d, costo + [0, 0, 0.02, 0.12, 0.4][d] + (tira ? [0, 1, .4, 0, 3][d] : 0));
     }
   };
   while (!ris.length) { // più note di quante ne prendano quattro dita: si rinuncia alla più lontana
@@ -198,7 +198,7 @@ export function daTesto(meta, testo) {
     const m = /^\[(.*?)\]/.exec(tok); if (m) { acc = m[1] || null; tok = tok.slice(m[0].length); }
     const [n, d] = tok.split(':'); const dur = parseFloat(d);
     if (n[0] === 'v' || n[0] === '^') { eventi.push(pennata(acc, t, dur, n[0] === 'v' ? 1 : -1)); }
-    else if (n !== 'r') eventi.push({ t, d: dur, note: n.split('+').map(x => x.split('.').map(Number)), acc });
+    else if (n !== 'r') eventi.push({ t, d: dur, note: n.split('+').map(x => { const [c, r] = x.split('.'), [f, b] = r.split('b'); return b ? [+c, +f, +b] : [+c, +f]; }), acc });
     t += dur;
   }
   return calcolaDita({ ...meta, eventi, fine: t });
@@ -210,10 +210,12 @@ export function pennata(nome, t, d, dir) {
 }
 
 /* ---------------- Importazione ---------------- */
-export function daAccordi(titolo, testo, bpm = 80) {
+const PENNATE = { 4: [[0, 1, 1], [1, .5, 1], [1.5, 1, -1], [2.5, .5, -1], [3, .5, 1], [3.5, .5, -1]], 3: [[0, 1, 1], [1, .5, 1], [1.5, .5, -1], [2, 1, 1]], 2: [[0, 1, 1], [1, .5, 1], [1.5, .5, -1]] };
+export function daAccordi(titolo, testo, bpm = 80, durata = 4) {
   const giri = [], approx = new Set();
-  for (const riga of testo.replace(/\[\/?(?:ch|tab)\]/g, ' ').replace(/\[([^\]\s]+)\]/g, ' $1 ').split(/\n/)) {
-    const tok = riga.split(/[\s|,]+|(?<=\s)[-–](?=\s)/).filter(x => x && !/^[-–]+$/.test(x)); if (!tok.length) continue;
+  for (let riga of testo.replace(/\[\/?(?:ch|tab)\]/g, ' ').replace(/\[([^\]\s]+)\]/g, ' $1 ').split(/\n/)) {
+    riga = riga.replace(/^\s*[\p{L}\d ]{2,20}:/u, ' ');
+    const tok = riga.replace(/[()*]/g, ' ').split(/[\s|,]+|(?<=\s)[-–](?=\s)/).filter(x => x && !/^([-–]+|x\d+|\d+x|\d+|%)$/i.test(x)); if (!tok.length) continue;
     const letti = tok.map(leggiAccordo);
     const buoni = letti.filter(Boolean);
     const chordpro = /\[[^\]\s]+\]/.test(riga);
@@ -221,8 +223,8 @@ export function daAccordi(titolo, testo, bpm = 80) {
   }
   if (!giri.length) return null;
   const eventi = []; let t = 0;
-  for (const a of giri) { for (const [q, d, dir] of [[0, 1, 1], [1, .5, 1], [1.5, 1, -1], [2.5, .5, -1], [3, .5, 1], [3.5, .5, -1]]) eventi.push(pennata(a, t + q, d, dir)); t += 4; }
-  return calcolaDita({ titolo, autore: 'Accordi importati', bpm, tempo: [4, 4], eventi, fine: t, approx: [...approx] });
+  for (const a of giri) { for (const [q, d, dir] of PENNATE[durata]) eventi.push(pennata(a, t + q, d, dir)); t += durata; }
+  return calcolaDita({ titolo, autore: 'Accordi importati', bpm, tempo: [durata === 3 ? 3 : 4, 4], eventi, fine: t, approx: [...approx] });
 }
 const RE_RIGA = /^\s*(?:([A-Ga-g][#b]?)\s*)?[|:]?(?=.*-)([-\d|hpbrsxXt~/\\()<>^*.=:\sv]+)$/;
 export function daTabTesto(titolo, testo, bpm = 90) {
@@ -242,10 +244,10 @@ export function daTabTesto(titolo, testo, bpm = 90) {
     for (const a of stanghe) {
       const col = new Map();
       righe.forEach((r, i) => {
-        const re = /\d+/g, pezzo = r.slice(da, a); let m;
-        while ((m = re.exec(pezzo))) { let f = m[0], c = m.index; if (+f > 24) { [...f].forEach((x, k) => agg(c + k, i + 1, +x)); } else agg(c, i + 1, +f); }
+        const pezzo = r.slice(da, a), re = /(\d+)(b\(?(\d+)?\)?(?:r\(?\d*\)?)?)?/g; let m;
+        while ((m = re.exec(pezzo))) { let f = m[1], c = m.index; if (m[2]) { const arr = +m[3] || 0; agg(c, i + 1, +f, arr > +f && arr - f < 5 ? arr - f : 2); continue; } if (+f > 24) { [...f].forEach((x, k) => agg(c + k, i + 1, +x)); } else agg(c, i + 1, +f); }
       });
-      function agg(c, s, f) { if (!col.has(c)) col.set(c, []); col.get(c).push([s, f]); }
+      function agg(c, s, f, b) { if (!col.has(c)) col.set(c, []); col.get(c).push(b ? [s, f, b] : [s, f]); }
       if (col.size) {
         const cc = [...col.keys()].sort((x, y) => x - y);
         // i numeri a due cifre spostano di una colonna: unisci le colonne attaccate con corde diverse
@@ -283,12 +285,13 @@ export function daGP(score, iTr) {
     i++;
   }
   for (const b of ordine) {
-    const m = mb[b], lung = m.timeSignatureNumerator * 4 / m.timeSignatureDenominator, mappa = new Map();
+    const m = mb[b], lung = m.timeSignatureNumerator * 4 / m.timeSignatureDenominator, mappa = new Map(), swing = m.tripletFeel === 2;
+    const inTerzine = x => { const b = Math.floor(x + 1e-6), r = x - b; return b + (r < .5 ? r * 4 / 3 : 2 / 3 + (r - .5) * 2 / 3); };
     for (const v of st.bars[b].voices) for (const be of v.beats) {
       if (be.isEmpty || be.isRest || be.graceType) continue;
-      const note = be.notes.filter(n => !n.isTieDestination && !n.isDead && n.string > 0).map(n => [7 - n.string, n.fret]);
+      const note = be.notes.filter(n => !n.isTieDestination && !n.isDead && n.string > 0).map(n => n.hasBend && n.maxBendPoint?.value > 0 ? [7 - n.string, n.fret, n.maxBendPoint.value / 2] : [7 - n.string, n.fret]);
       if (!note.length) continue;
-      const k = Math.round(be.playbackStart / 960 * 1000) / 1000;
+      const k = Math.round((swing ? inTerzine(be.playbackStart / 960) : be.playbackStart / 960) * 1000) / 1000;
       const e = mappa.get(k) || { t: t + k, d: be.playbackDuration / 960, note: [] };
       for (const n of note) if (!e.note.some(q => q[0] === n[0])) e.note.push(n);
       mappa.set(k, e);
@@ -298,4 +301,17 @@ export function daGP(score, iTr) {
   if (!eventi.length) return null;
   const m0 = mb[0];
   return calcolaDita({ titolo: score.title || 'Senza titolo', autore: score.artist || 'Guitar Pro', bpm: Math.round(score.tempo) || 100, tempo: [m0.timeSignatureNumerator, m0.timeSignatureDenominator], accordatura: Array.from(st.tuning), capo: st.capo || 0, eventi, fine: t });
+}
+
+// traccia più adatta quando si importano più file insieme: quella con più note, basso e batteria esclusi
+export function tracciaMigliore(score) {
+  let m = null, n = -1;
+  for (const t of tracceGP(score)) { const c = score.tracks[t.i].staves[0].bars.reduce((a, b) => a + b.voices.reduce((x, v) => x + v.beats.filter(q => q.notes.length).length, 0), 0) * (/bass|basso|vo(ce|cal|x)|sing|piano|tast/i.test(t.nome) ? .2 : 1); if (c > n) { n = c; m = t; } }
+  return n > 0 ? m : null;
+}
+export function descriviAccordatura(a) {
+  if (!a) return ''; const d = a.map((x, i) => x - ACCORDATURA[i]);
+  if (d.every(x => !x)) return '';
+  if (d.every(x => x === d[0])) return d[0] === -1 ? 'accordata mezzo tono sotto' : d[0] === -2 ? 'accordata un tono sotto' : `accordata ${Math.abs(d[0])} semitoni ${d[0] < 0 ? 'sotto' : 'sopra'}`;
+  return 'accordatura ' + [...a].reverse().map(x => NOTE_IT[x % 12]).join(' ');
 }

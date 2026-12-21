@@ -1,7 +1,7 @@
 import { Scena, COLORI } from './scena.js';
 import * as M from './musica.js';
 import * as S from './suono.js';
-import { BRANI, ELENCO } from './brani.js';
+import { BRANI, ELENCO, DA_AGGIUNGERE } from './brani.js';
 const $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAll(q)];
 const mem = { leggi(k, d) { try { return JSON.parse(localStorage.getItem('manico-' + k)) ?? d; } catch { return d; } }, scrivi(k, v) { try { localStorage.setItem('manico-' + k, JSON.stringify(v)); return true; } catch { return false; } } };
 const opz = Object.assign({ met: false, conta: true, manc: false, vel: 100, mano: 1, vista: 'occhi', brano: 'inno' }, mem.leggi('opzioni', {}));
@@ -26,9 +26,9 @@ function scriviDita(dita, note, ditoNota, acc) {
   const el = $('#istr'); let h = '';
   h += '<div>';
   for (let d = 1; d < 5; d++) {
-    const o = dita[d]; if (!o) continue; const ora = ditoNota.includes(d);
+    const o = dita[d]; if (!o) continue; const ora = ditoNota.includes(d), tira = note.find((n, k) => n[2] && ditoNota[k] === d);
     const dove = o.a === o.b ? M.NOMI_CORDE[o.a - 1] : `barré ${o.a - o.b + 1} corde`;
-    h += `<span class="dito ${ora ? '' : 'tenuto'}"><i style="background:${COLORI[d]}">${d}</i>${dove}, tasto ${o.f}</span>`;
+    h += `<span class="dito ${ora ? '' : 'tenuto'}"><i style="background:${COLORI[d]}">${d}</i>${dove}, tasto ${o.f}${tira ? ', tira ' + (tira[2] <= 1 ? 'mezzo tono' : tira[2] <= 2 ? 'un tono' : 'un tono e mezzo') : ''}</span>`;
   }
   const v = note.filter(n => n[1] === 0).map(n => M.NOMI_CORDE[n[0] - 1]);
   if (v.length && !acc && v.length < 4) h += `<span class="dito vuota"><i>0</i>${v.join(', ')} a vuoto</span>`;
@@ -36,7 +36,7 @@ function scriviDita(dita, note, ditoNota, acc) {
 }
 function suonaEv(e, quando) {
   const nn = [...e.note].sort((a, b) => e.dir < 0 ? a[0] - b[0] : b[0] - a[0]);
-  nn.forEach(([c, f], k) => S.pizzica(c, midi(c, f), quando + (e.dir ? k * 0.014 : k * 0.003), e.dir ? 0.62 : 0.95));
+  nn.forEach(([c, f, b], k) => S.pizzica(c, midi(c, f), quando + (e.dir ? k * 0.014 : k * 0.003), e.dir ? 0.62 : 0.95, b, Math.min(0.28, e.d * spb() * 0.45)));
 }
 
 /* ---------- riproduzione ---------- */
@@ -95,10 +95,11 @@ function disegnaTab() {
     const e = brano.eventi[k], x = X(e.t); if (x > W + 20) break; const ora = k === i;
     if (e.acc && e.acc !== acc) { g.fillStyle = '#10241f'; g.font = '700 20px "Barlow Condensed"'; g.textAlign = 'left'; g.fillText(M.nomeIt(M.leggiAccordo(e.acc)), x - 7, y0 - 24); } acc = e.acc;
     if (e.dir) { g.strokeStyle = '#5d776c'; g.lineWidth = 1.6; const u = H - 8, s = e.dir > 0 ? 1 : -1; g.beginPath(); g.moveTo(x, u - 5 * s); g.lineTo(x, u + 4 * s); g.moveTo(x - 3.5, u + 0.5 * s); g.lineTo(x, u + 4.5 * s); g.lineTo(x + 3.5, u + 0.5 * s); g.stroke(); }
-    e.note.forEach(([c, f], j) => {
+    e.note.forEach(([c, f, b], j) => {
       const y = y0 + (c - 1) * dy, d = e.ditoNota[j], r = ora ? R * 1.1 : R;
       g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = d ? COLORI[d] : '#e4ede5'; g.fill(); g.strokeStyle = '#10241f'; g.lineWidth = ora ? 2.2 : (d ? 0.8 : 1); g.stroke();
       g.fillStyle = '#10241f'; g.font = `700 ${Math.round(r * 1.55)}px "Barlow Condensed"`; g.textAlign = 'center'; g.fillText(f, x, y + 1);
+      if (b) { g.strokeStyle = '#10241f'; g.lineWidth = 1.8; const x1 = x + r + 7, y1 = y - dy * 0.95; g.beginPath(); g.moveTo(x + r, y); g.quadraticCurveTo(x1, y, x1, y1); g.moveTo(x1 - 3.5, y1 + 5); g.lineTo(x1, y1); g.lineTo(x1 + 3.5, y1 + 5); g.stroke(); }
     });
   }
   if (X(0) > 34 || W) { g.fillStyle = 'rgba(228,237,229,.92)'; g.fillRect(0, y0 - 9, 26, H); g.fillStyle = '#3d574c'; g.font = '500 14px "Barlow Condensed"'; g.textAlign = 'left'; ['Mi', 'Si', 'Sol', 'Re', 'La', 'Mi'].forEach((n, c) => g.fillText(n, 5, y0 + c * dy)); }
@@ -113,7 +114,7 @@ function carica(b, id) {
   ferma(); brano = b; ripeti = null; pos = 0; opz.brano = id; salvaOpz(); aggRipeti();
   const dist = []; for (let k = 1; k < b.eventi.length; k++) dist.push(b.eventi[k].t - b.eventi[k - 1].t); dist.sort((x, y) => x - y);
   PX = Math.max(38, Math.min(170, 30 / Math.max(0.12, dist[Math.floor(dist.length * 0.08)] || 1)));
-  modoBrano(); $('#titolo b').textContent = b.titolo; $('#titolo span').textContent = b.autore + (b.capo ? `, capotasto al ${b.capo}` : ''); mostraEv(0); disegnaTab();
+  modoBrano(); $('#titolo b').textContent = b.titolo; $('#titolo span').textContent = b.sotto = [b.autore, b.capo ? `capotasto al ${b.capo}` : '', M.descriviAccordatura(b.accordatura)].filter(Boolean).join(', '); mostraEv(0); disegnaTab();
 }
 const miei = () => mem.leggi('miei', []);
 const compatta = b => ({ titolo: b.titolo, autore: b.autore, bpm: b.bpm, tempo: b.tempo, levare: b.levare, accordatura: b.accordatura, capo: b.capo, fine: b.fine, eventi: b.eventi.map(e => ({ t: Math.round(e.t * 1000) / 1000, d: Math.round(e.d * 1000) / 1000, note: e.note, acc: e.acc, dir: e.dir })) });
@@ -126,7 +127,7 @@ function aggiungi(b) {
   carica(b, ok ? id : 'inno'); $('#dImporta').close(); $('#dBrani').close(); return ok;
 }
 function elenca() {
-  const L = $('#lista'); L.textContent = ''; const gruppi = new Map();
+  const L = $('#lista'); L.textContent = ''; elencaDaAggiungere(L); const gruppi = new Map();
   const mm = miei(); if (mm.length) gruppi.set('Le tue canzoni', mm.map(m => ({ id: m.id, titolo: m.b.titolo, autore: m.b.autore, mio: true })));
   for (const e of ELENCO) { if (!gruppi.has(e.livello)) gruppi.set(e.livello, []); gruppi.get(e.livello).push(e); }
   for (const [n, v] of gruppi) {
@@ -139,17 +140,34 @@ function elenca() {
   }
 }
 /* ---------- importazione ---------- */
+const pulito = s => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+function apriImporta(t) { esito(''); $('#tracce').textContent = ''; $('#iTit').value = t; aggCerca(); $('#dImporta').showModal(); $('#dImporta .foglio').scrollTop = 0; }
+function aggCerca() {
+  const t = $('#iTit').value.trim(); $('#cerca').hidden = !t; if (!t) return;
+  for (const [id, x] of [['#cGP', 'guitar pro tab'], ['#cAcc', 'accordi chitarra'], ['#cBpm', 'bpm']]) $(id).href = 'https://www.google.com/search?q=' + encodeURIComponent(`${t} ${x}`);
+}
+$('#iTit').oninput = aggCerca;
+function elencaDaAggiungere(L) {
+  const ho = miei().map(m => pulito(m.b.titolo));
+  for (const [chi, siti, titoli] of DA_AGGIUNGERE) {
+    const d = document.createElement('details'), s = document.createElement('summary'), manca = titoli.filter(t => !ho.some(h => h.includes(pulito(t))));
+    s.textContent = `${chi}, da aggiungere`; const n = document.createElement('small'); n.textContent = manca.length ? `${manca.length} titoli: tocca una canzone per cercarla e caricarla` : 'Le hai già tutte'; s.append(n); d.append(s);
+    const z = document.createElement('div'); z.className = 'azioni'; for (const [n1, u] of siti) { const a = document.createElement('a'); a.className = 'vuoto'; a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.textContent = n1; z.append(a); } d.append(z);
+    for (const t of manca) { const b = document.createElement('button'); b.className = 'titolo'; b.textContent = t; b.onclick = () => apriImporta(`${t} - ${chi}`); d.append(b); }
+    L.append(d);
+  }
+}
 const esito = t => { $('#esito').textContent = t; };
 $('#iOk').onclick = () => {
   const t = $('#iTxt').value, tit = $('#iTit').value.trim() || 'Senza titolo', bpm = Math.max(30, Math.min(260, +$('#iBpm').value || 80));
   if (!t.trim()) return esito('Incolla prima un tab o degli accordi.');
-  const b = M.daTabTesto(tit, t, bpm) || M.daAccordi(tit, t, bpm);
+  const b = M.daTabTesto(tit, t, bpm) || M.daAccordi(tit, t, bpm, +$('#iDur').value);
   if (!b) return esito('Non trovo né un tab con sei righe né una fila di accordi. Copia tutte e sei le righe, trattini compresi.');
   const ok = aggiungi(b); $('#iTxt').value = ''; esito(ok ? '' : 'La memoria del telefono è piena: il brano si può suonare ora ma non resta salvato.');
 };
 let alpha; const caricaAlpha = () => alpha ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'lib/alphatab.js'; s.onload = () => ok(window.alphaTab); s.onerror = () => { alpha = null; no(new Error('lettore')); }; document.head.append(s); });
 $('#file').onchange = async ev => {
-  const f = ev.target.files[0]; ev.target.value = ''; const box = $('#tracce'); box.textContent = ''; if (!f) return; const p = document.createElement('p'); p.className = 'nota'; p.textContent = 'Leggo il file.'; box.append(p);
+  const ff = [...ev.target.files]; ev.target.value = ''; if (ff.length > 1) return importaMolti(ff); const f = ff[0]; const box = $('#tracce'); box.textContent = ''; if (!f) return; const p = document.createElement('p'); p.className = 'nota'; p.textContent = 'Leggo il file.'; box.append(p);
   try {
     const at = await caricaAlpha(), sc = at.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(await f.arrayBuffer()), new at.Settings()), tr = M.tracceGP(sc);
     if (!tr.length) { p.textContent = 'In questo file non c\'è una traccia per chitarra a sei corde.'; return; }
@@ -159,6 +177,16 @@ $('#file').onchange = async ev => {
     for (const t of tr) { const b = document.createElement('button'); b.className = 'vuoto'; b.textContent = t.nome; b.onclick = () => { const x = M.daGP(sc, t.i); if (x) { aggiungi(x); box.textContent = ''; } else p.textContent = 'Questa traccia è vuota, scegline un\'altra.'; }; z.append(b); }
   } catch (e) { console.warn(e); p.textContent = 'Non riesco a leggere questo file. Prova con un .gp5 o .gp dello stesso brano.'; }
 };
+async function importaMolti(ff) {
+  const box = $('#tracce'), p = document.createElement('p'); p.className = 'nota'; box.textContent = ''; box.append(p); const no = [], nuovi = []; let at;
+  try { at = await caricaAlpha(); } catch { p.textContent = 'Il lettore dei file non si è caricato. Chiudi e riapri l\'app, poi riprova.'; return; }
+  for (const [k, f] of ff.entries()) {
+    p.textContent = `Leggo ${k + 1} di ${ff.length}: ${f.name}`; await new Promise(r => setTimeout(r));
+    try { const s = at.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(await f.arrayBuffer()), new at.Settings()), t = M.tracciaMigliore(s), b = t && M.daGP(s, t.i); if (!b) throw 0; if (!s.title) b.titolo = f.name.replace(/\.[^.]+$/, ''); nuovi.push({ id: 'mio' + Date.now() + k, b: compatta(b) }); } catch { no.push(f.name); }
+  }
+  const ok = !nuovi.length || mem.scrivi('miei', [...nuovi, ...miei()]); elenca();
+  p.textContent = !ok ? 'Non c\'è abbastanza spazio per salvarle tutte: prova con meno file alla volta.' : `${nuovi.length === 1 ? 'Aggiunta 1 canzone' : `Aggiunte ${nuovi.length} canzoni`}: le trovi in Brani.${no.length ? ' Non lette: ' + no.join(', ') + '.' : ''}`;
+}
 /* ---------- accordi ---------- */
 const sc = { r: 0, t: '' };
 function mostraAcc(suono) {
@@ -174,7 +202,7 @@ M.TIPI.forEach(([t, n]) => { const b = document.createElement('button'); b.textC
 $('#suonaAcc').onclick = () => mostraAcc(true);
 function cambiaModo(m) { modo = m; const a = m === 'accordi'; $('#accordi').hidden = !a; for (const q of ['#istr', '#tab', '#comandi']) $(q).hidden = a; $('#btAccordi').setAttribute('aria-pressed', a); if (a) $('#ripeti').hidden = true; else aggRipeti(); misura(); }
 function modoBrano() { if (modo !== 'brano') cambiaModo('brano'); }
-$('#btAccordi').onclick = () => { if (modo === 'accordi') { cambiaModo('brano'); $('#titolo b').textContent = brano.titolo; $('#titolo span').textContent = brano.autore; mostraEv(i); disegnaTab(); } else { ferma(); cambiaModo('accordi'); mostraAcc(false); } };
+$('#btAccordi').onclick = () => { if (modo === 'accordi') { cambiaModo('brano'); $('#titolo b').textContent = brano.titolo; $('#titolo span').textContent = brano.sotto; mostraEv(i); disegnaTab(); } else { ferma(); cambiaModo('accordi'); mostraAcc(false); } };
 
 /* ---------- comandi ---------- */
 $('#play').onclick = () => suona ? ferma() : via(); $('#ind').onclick = () => passo(-1); $('#ava').onclick = () => passo(1);
@@ -188,7 +216,7 @@ $('#viste').onclick = e => { const v = e.target.dataset?.v; if (!v) return; opz.
 const aggViste = () => $$('#viste button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === opz.vista));
 const aggMano = () => { scena.mano = opz.mano; scena.sporco = true; $('#btMano').textContent = opz.mano === 1 ? 'Mano piena' : opz.mano ? 'Mano trasparente' : 'Solo numeri'; };
 $('#btMano').onclick = () => { opz.mano = opz.mano === 1 ? 0.42 : opz.mano ? 0 : 1; salvaOpz(); aggMano(); };
-$('#btBrani').onclick = $('#titolo').onclick = () => { ferma(); elenca(); $('#dBrani').showModal(); }; $('#btOpz').onclick = () => $('#dOpz').showModal(); $('#btImporta').onclick = () => { esito(''); $('#dImporta').showModal(); };
+$('#btBrani').onclick = $('#titolo').onclick = () => { ferma(); elenca(); $('#dBrani').showModal(); }; $('#btOpz').onclick = () => $('#dOpz').showModal(); $('#btImporta').onclick = () => apriImporta('');
 $$('[data-chiudi]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
 for (const [id, k] of [['#oMet', 'met'], ['#oConta', 'conta'], ['#oManc', 'manc']]) { $(id).checked = opz[k]; $(id).onchange = e => { opz[k] = e.target.checked; salvaOpz(); scena.mancino = opz.manc; scena.sporco = true; if (suona && k === 'met') prossimoClic = Math.ceil(pos - (brano.levare || 0)); }; }
 addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || $('dialog[open]') || modo !== 'brano') return; if (e.code === 'Space') { e.preventDefault(); suona ? ferma() : via(); } if (e.code === 'ArrowRight') passo(1); if (e.code === 'ArrowLeft') passo(-1); });
