@@ -82,6 +82,21 @@ label.campo{display:block;margin-top:14px;color:var(--salvia)}
 .campo input,.campo textarea,.campo select{display:block;width:100%;margin-top:4px;background:var(--fodera);border:1.5px solid var(--velluto);border-radius:8px;padding:10px;color:var(--carta);font-size:18px}
 .campo textarea{height:190px;font:14px/1.35 ui-monospace,"Roboto Mono",monospace;white-space:pre;overflow:auto}
 .azioni{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.due{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.cercaB{display:flex;align-items:center;gap:8px;background:var(--fodera);border:1.5px solid var(--velluto);border-radius:9px;padding:0 12px;color:var(--salvia)}.cercaB input{flex:1;min-width:0;height:50px;background:none;border:0;outline:0;font-size:20px;color:var(--carta)}.cercaB:focus-within{border-color:var(--salvia)}
+.viste{display:flex;gap:8px;overflow-x:auto;margin:12px -18px 0;padding:0 18px 4px;scrollbar-width:none}.viste::-webkit-scrollbar{display:none}
+.viste button{flex:none;padding:0 16px;border-radius:9px;background:var(--velluto);font-size:19px}.viste button[aria-pressed=true]{background:var(--carta);color:var(--inchiostro);font-weight:700}
+.filtri{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.filtri select{height:46px;min-width:0;background:var(--fodera);border:1.5px solid var(--velluto);border-radius:8px;padding:0 8px}
+.brano .ico{width:46px;height:48px;display:grid;place-items:center;color:var(--salvia);flex:none}.brano .ico[aria-pressed=true]{color:var(--d1)}.brano .ico svg{width:25px;height:25px}
+.brano button:first-child{min-width:0;overflow-wrap:anywhere}
+.sotto{background:var(--fodera);border-radius:0 0 9px 9px;padding:10px 14px 14px;display:flex;flex-direction:column;gap:4px}.sotto .riga2{display:flex;gap:8px;margin-top:6px}.sotto input[type=text]{flex:1;min-width:0;height:46px;background:var(--fondo);border:1.5px solid var(--velluto);border-radius:8px;padding:0 10px}.sotto label{display:flex;align-items:center;gap:12px;min-height:44px;font-size:19px}.sotto label input{width:24px;height:24px;accent-color:var(--d3)}
+#aNota{text-align:center;font-size:120px;line-height:1.05;font-weight:700;margin-top:14px}
+#aScala{position:relative;height:56px;margin:8px 0;border-radius:9px;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),var(--velluto) calc(10% - 2px) 10%),var(--fodera)}
+#aScala i{position:absolute;left:calc(50% - 5%);width:10%;top:0;bottom:0;background:var(--velluto)}#aLanc{position:absolute;top:-5px;bottom:-5px;width:8px;margin-left:-4px;border-radius:4px;background:var(--d2);transition:left .09s linear}#aLanc.ok{background:var(--d1);width:14px;margin-left:-7px}
+#aStato{text-align:center;font-size:21px;min-height:56px;display:grid;place-items:center}
+#aCorde{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:6px}#aCorde button{background:var(--velluto);border-radius:9px;min-height:70px;padding:4px 0;border:2.5px solid transparent}#aCorde b{display:block;font-size:26px;line-height:1.1}#aCorde small{font-size:15px;color:var(--salvia)}#aCorde .ok{background:var(--carta);color:var(--inchiostro)}#aCorde .ok small{color:var(--inchiostro)}#aCorde .att,#aCorde [aria-pressed=true]{border-color:var(--d1)}
+#mGrande{display:flex;align-items:center;justify-content:space-between;margin:14px 0 4px}#mGrande>button{width:68px;height:68px;border-radius:50%;background:var(--velluto);font-size:38px;line-height:1}#mGrande div{text-align:center}#mBpm{display:block;font-size:120px;line-height:.95;font-weight:700;font-variant-numeric:tabular-nums}#mNome{color:var(--salvia);font-size:20px}#mR{width:100%;height:44px}
+#mPunti{display:flex;justify-content:center;gap:14px;height:40px;align-items:center;margin-top:8px}#mPunti i{width:22px;height:22px;border-radius:50%;background:var(--velluto)}#mPunti .ora{background:var(--carta);transform:scale(1.35)}#mPunti i:first-child.ora{background:var(--d1)}
 p.nota{color:var(--salvia);margin-top:8px;max-width:60ch}
 #esito{margin-top:12px;color:var(--d1);min-height:24px}
 .scelta{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--velluto);font-size:20px;gap:14px}
@@ -115,9 +130,10 @@ p.nota{color:var(--salvia);margin-top:8px;max-width:60ch}
     <h1>Manico</h1>
     <button id="hRiprendi" class="pieno"><span>Riprendi</span><b id="hUltimo"></b></button>
     <button id="hBrani">Scegli un brano<small id="hQuanti"></small></button>
+    <div class="due"><button id="hAcco">Accordatore<small>Con il microfono</small></button><button id="hMetro">Metronomo<small>Da 30 a 260</small></button></div>
     <button id="hAccordi">Impara gli accordi<small>84 accordi, dove mettere ogni dito</small></button>
     <button id="hAggiungi">Aggiungi una canzone<small>Da file Guitar Pro, tab o accordi</small></button>
-    <button id="hOpz">Opzioni<small>Metronomo, mancino, come si legge</small></button>
+    <button id="hOpz">Opzioni<small>Mancino, clic sul brano, come si legge</small></button>
   </nav>
   <div id="istr" aria-live="off"></div>
   <canvas id="tab" aria-label="Tablatura"></canvas>
@@ -135,8 +151,11 @@ p.nota{color:var(--salvia);margin-top:8px;max-width:60ch}
 
 <dialog id="dBrani"><div class="foglio">
   <div class="testa"><h1>Brani</h1><button class="voce" data-chiudi>Chiudi</button></div>
-  <button class="pieno" id="btImporta">Aggiungi una canzone</button>
+  <label class="cercaB"><svg viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 0 1 5.2 10.4l4.5 4.4-1.4 1.4-4.4-4.5A6.5 6.5 0 1 1 10.5 4zm0 2a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z"/></svg><input id="bCerca" type="search" autocomplete="off" placeholder="Cerca titolo o artista" aria-label="Cerca titolo o artista"></label>
+  <div class="viste" id="bViste" role="group" aria-label="Quali brani mostrare"></div>
+  <div class="filtri" id="bFiltri" hidden><select id="bAcc" aria-label="Accordatura"></select><select id="bCapo" aria-label="Capotasto"><option value="">Ogni capotasto</option><option value="no">Senza capotasto</option><option value="si">Con capotasto</option></select></div>
   <div id="lista"></div>
+  <div class="azioni"><button class="pieno" id="btImporta">Aggiungi una canzone</button></div>
 </div></dialog>
 <dialog id="dImporta"><div class="foglio">
   <div class="testa"><h1>Aggiungi una canzone</h1><button class="voce" data-chiudi>Chiudi</button></div>
@@ -162,7 +181,27 @@ p.nota{color:var(--salvia);margin-top:8px;max-width:60ch}
   <h2>Come si legge</h2>
   <p class="nota">Il numero colorato è il dito: 1 indice, 2 medio, 3 anulare, 4 mignolo. Gli stessi colori sono sulla mano e sul tab. Il cerchio vuoto sul manico mostra dove andrai dopo, lo 0 è una corda da suonare a vuoto, la × una corda da non suonare.</p>
   <p class="nota">Trascina la chitarra per girarla, pizzica per ingrandire, due tocchi per tornare alla vista di partenza.</p>
-  <div class="azioni"><button class="vuoto" id="installa" hidden>Installa sul telefono</button><button class="vuoto" id="btLic">Licenze</button></div>
+  <div class="azioni"><button class="vuoto" id="oAcco">Accordatore</button><button class="vuoto" id="oMetro">Metronomo</button><button class="vuoto" id="installa" hidden>Installa sul telefono</button><button class="vuoto" id="btLic">Licenze</button></div>
+</div></dialog>
+<dialog id="dAcco"><div class="foglio">
+  <div class="testa"><h1>Accordatore</h1><button class="voce" data-chiudi>Chiudi</button></div>
+  <label class="campo" style="margin-top:4px">Accordatura<select id="aTipo"></select></label>
+  <div id="aNota" aria-hidden="true">–</div>
+  <div id="aScala"><i></i><b id="aLanc" hidden></b></div>
+  <p id="aStato" role="status"></p>
+  <div id="aCorde"></div>
+  <p class="nota">Tocca una corda per sentire il suono giusto e accordare solo quella. Toccala di nuovo per tornare al riconoscimento automatico.</p>
+  <div class="azioni"><button class="vuoto" id="aRiprova" hidden>Riprova il microfono</button></div>
+</div></dialog>
+<dialog id="dMetro"><div class="foglio">
+  <div class="testa"><h1>Metronomo</h1><button class="voce" data-chiudi>Chiudi</button></div>
+  <div id="mGrande"><button id="mMeno" aria-label="Più lento">−</button><div><output id="mBpm">80</output><span id="mNome"></span></div><button id="mPiu" aria-label="Più veloce">+</button></div>
+  <input type="range" id="mR" min="30" max="260" aria-label="Battiti al minuto">
+  <div id="mPunti" aria-hidden="true"></div>
+  <h2>Battiti per battuta</h2>
+  <div class="viste" id="mQ"><button data-q="2">2</button><button data-q="3">3</button><button data-q="4">4</button><button data-q="6">6</button></div>
+  <div class="azioni"><button class="pieno" id="mVia" style="flex:1">Avvia</button><button class="vuoto" id="mTap" style="flex:1">Batti il tempo</button></div>
+  <p class="nota">Tocca "Batti il tempo" a ritmo con la canzone: dopo tre tocchi trova i battiti al minuto.</p>
 </div></dialog>
 <dialog id="dLic"><div class="foglio"><div class="testa"><h1>Licenze</h1><button class="voce" data-chiudi>Chiudi</button></div><p class="nota" id="testoLic" style="white-space:pre-wrap;max-width:none"></p></div></dialog>
 <script type="module" src="app.js"></script>

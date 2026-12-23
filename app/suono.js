@@ -30,5 +30,5 @@ export function pizzica(c, midi, quando, forza = 1, bend = 0, tempo = 0.2) {
   const v = attive.get(c); if (v) v.gain.setTargetAtTime(0, quando, 0.012); attive.set(c, g);
   tutte.push([s, g]); if (tutte.length > 40) tutte.shift();
 }
-export function clic(quando, forte) { audio(); const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = forte ? 1500 : 1000; g.gain.setValueAtTime(forte ? 0.25 : 0.14, quando); g.gain.exponentialRampToValueAtTime(0.001, quando + 0.05); o.connect(g).connect(ctx.destination); o.start(quando); o.stop(quando + 0.06); tutte.push([o, g]); }
+export function clic(quando, forte) { audio(); const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = forte ? 1500 : 1000; g.gain.setValueAtTime(forte ? 0.25 : 0.14, quando); g.gain.exponentialRampToValueAtTime(0.001, quando + 0.05); o.connect(g).connect(ctx.destination); o.start(quando); o.stop(quando + 0.06); tutte.push([o, g]); if (tutte.length > 40) tutte.shift(); }
 export function silenzio() { if (!ctx) return; for (const [s, g] of tutte) { try { g.gain.cancelScheduledValues(0); g.gain.setTargetAtTime(0, ctx.currentTime, 0.03); s.stop(ctx.currentTime + 0.2); } catch { /* già finita */ } } tutte = []; attive.clear(); }

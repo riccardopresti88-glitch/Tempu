@@ -1,6 +1,7 @@
 import { Scena, COLORI } from './scena.js';
 import * as M from './musica.js';
 import * as S from './suono.js';
+import { accordatore, metronomo } from './strumenti.js';
 import { BRANI, ELENCO, DA_AGGIUNGERE } from './brani.js';
 const $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAll(q)];
 const mem = { leggi(k, d) { try { return JSON.parse(localStorage.getItem('manico-' + k)) ?? d; } catch { return d; } }, scrivi(k, v) { try { localStorage.setItem('manico-' + k, JSON.stringify(v)); return true; } catch { return false; } } };
@@ -42,7 +43,9 @@ function suonaEv(e, quando) {
 /* ---------- riproduzione ---------- */
 const evA = t => { const a = brano.eventi; let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m].t < t - 1e-6) lo = m + 1; else hi = m; } return lo; };
 const estremi = () => { const q = M.quartiBattuta(brano), l = brano.levare || 0; return ripeti ? [Math.max(0, l + (ripeti.a - 1) * q - (ripeti.a === 1 ? l : 0)), Math.min(brano.fine, l + ripeti.b * q)] : [0, brano.fine]; };
+let contato = false;
 function via() {
+  if (!contato) { contato = true; segnaUso(opz.brano, 1); }
   const ctx = S.audio(); let [a, b] = estremi(); if (pos >= b - 0.01 || pos < a) pos = a;
   suona = true; const cont = opz.conta ? 4 : 0; if (cont) for (let k = 0; k < cont; k++) S.clic(ctx.currentTime + 0.12 + k * spb(), k === 0);
   attesa = cont; ancora = ctx.currentTime + 0.12 + (cont - pos) * spb(); prossimoEv = evA(pos); prossimoClic = Math.ceil(pos - (brano.levare || 0) - 1e-6);
@@ -111,7 +114,7 @@ tab.addEventListener('pointercancel', () => { ditoSu = null; });
 
 /* ---------- brani ---------- */
 function carica(b, id) {
-  ferma(); brano = b; ripeti = null; pos = 0; opz.brano = id; opz.aperto = true; salvaOpz(); aggRipeti();
+  ferma(); contato = false; segnaUso(id); brano = b; ripeti = null; pos = 0; opz.brano = id; opz.aperto = true; salvaOpz(); aggRipeti();
   const dist = []; for (let k = 1; k < b.eventi.length; k++) dist.push(b.eventi[k].t - b.eventi[k - 1].t); dist.sort((x, y) => x - y);
   PX = Math.max(38, Math.min(170, 30 / Math.max(0.12, dist[Math.floor(dist.length * 0.08)] || 1)));
   cambiaModo('brano'); $('#titolo b').textContent = b.titolo; $('#titolo span').textContent = b.sotto = [b.autore, b.capo ? `capotasto al ${b.capo}` : '', M.descriviAccordatura(b.accordatura)].filter(Boolean).join(', '); mostraEv(0); disegnaTab();
@@ -136,18 +139,63 @@ async function aggiungi(b) {
   const id = 'mio' + Date.now(), ok = await salvaBrani([{ id, b: compatta(b) }]);
   carica(b, ok ? id : 'inno'); $('#dImporta').close(); $('#dBrani').close(); return ok;
 }
-function elenca() {
-  const L = $('#lista'); L.textContent = ''; elencaDaAggiungere(L); const gruppi = new Map();
-  const mm = miei(); if (mm.length) gruppi.set('Le tue canzoni', mm.map(m => ({ id: m.id, titolo: m.b.titolo, autore: m.b.autore, mio: true })));
-  for (const e of ELENCO) { if (!gruppi.has(e.livello)) gruppi.set(e.livello, []); gruppi.get(e.livello).push(e); }
-  for (const [n, v] of gruppi) {
-    const h = document.createElement('h2'); h.textContent = n; L.append(h);
-    for (const e of v) {
-      const r = document.createElement('div'); r.className = 'brano'; const b = document.createElement('button'); b.textContent = e.titolo; const s = document.createElement('small'); s.textContent = e.autore; b.append(s); b.onclick = () => { apri(e.id); $('#dBrani').close(); }; r.append(b);
-      if (e.mio) { const x = document.createElement('button'); x.className = 'voce'; x.textContent = 'Elimina'; x.onclick = () => { if (x.dataset.ok) { tue = tue.filter(q => q.id !== e.id); inDb(s => s.delete(e.id)).catch(() => {}); if (opz.brano === e.id) { opz.brano = 'inno'; salvaOpz(); } elenca(); } else { x.dataset.ok = 1; x.textContent = 'Sicuro?'; } }; r.append(x); }
-      L.append(r);
-    }
+/* preferiti, scalette e quanto suoni ogni brano: solo su questo telefono */
+const lib = Object.assign({ pref: [], scal: [], uso: {} }, mem.leggi('libreria', {})), salvaLib = () => mem.scrivi('libreria', lib);
+const segnaUso = (id, k) => { const u = lib.uso[id] ||= { n: 0, t: 0 }; if (k) u.n++; u.t = Date.now(); salvaLib(); };
+let vistaB = 'tutti', apertoB = null;
+const VISTE = [['tutti', 'Tutti'], ['pref', 'Preferiti'], ['scal', 'Scalette'], ['rec', 'Recenti'], ['uso', 'Più suonati'], ['art', 'Artisti']];
+const ICO = { si: 'M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z', no: 'M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9zm0 4.5l-1.6 3.3-3.6.5 2.6 2.5-.6 3.6 3.2-1.7 3.2 1.7-.6-3.6 2.6-2.5-3.6-.5z', altro: 'M5 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', su: 'M12 6l7 7-1.6 1.6L13 10.2V19h-2v-8.8l-4.4 4.4L5 13z', via: 'M6.4 5L12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z' };
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+const icona = (d, nome, fn) => { const b = el('button', 'ico'); b.setAttribute('aria-label', nome); b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`; b.onclick = fn; return b; };
+const tuttiBrani = () => [...miei().map(m => ({ id: m.id, titolo: m.b.titolo, autore: m.b.autore || 'Senza artista', mio: true, acc: M.descriviAccordatura(m.b.accordatura) || '', capo: m.b.capo || 0 })), ...ELENCO.map(e => ({ ...e, acc: '', capo: e.capo || 0 }))];
+// nei brani già dentro l'app l'autore è una descrizione: qui li raccolgo sotto una voce sola
+const artista = e => e.mio ? e.autore : /^(Tradizionale|Anonimo)/.test(e.autore) ? 'Tradizionali' : /^(L\.|F\.|J\.)/.test(e.autore) ? e.autore.replace(/, \d+$/, '') : 'Studi ed esercizi';
+function rigaBrano(e, extra) {
+  const f = document.createDocumentFragment(), r = el('div', 'brano'), b = el('button', '', e.titolo), pr = lib.pref.includes(e.id);
+  b.append(el('small', '', [e.autore, e.acc, e.capo ? `capotasto al ${e.capo}` : '', vistaB === 'uso' ? `suonato ${lib.uso[e.id].n} ${lib.uso[e.id].n === 1 ? 'volta' : 'volte'}` : ''].filter(Boolean).join(', ')));
+  b.onclick = () => { apri(e.id); $('#dBrani').close(); }; r.append(b);
+  if (extra) r.append(...extra);
+  else {
+    const s = icona(pr ? ICO.si : ICO.no, pr ? 'Togli dai preferiti' : 'Metti nei preferiti', () => { lib.pref = pr ? lib.pref.filter(x => x !== e.id) : [e.id, ...lib.pref]; salvaLib(); elenca(); }); s.setAttribute('aria-pressed', pr);
+    const m = icona(ICO.altro, 'Altro', () => { apertoB = apertoB === e.id ? null : e.id; elenca(); }); m.setAttribute('aria-expanded', apertoB === e.id); r.append(s, m);
   }
+  f.append(r); if (!extra && apertoB === e.id) f.append(altroBrano(e)); return f;
+}
+function altroBrano(e) {
+  const z = el('div', 'sotto');
+  for (const s of lib.scal) { const l = el('label'), c = el('input'); c.type = 'checkbox'; c.checked = s.ids.includes(e.id); c.onchange = () => { s.ids = c.checked ? [...s.ids, e.id] : s.ids.filter(x => x !== e.id); salvaLib(); }; l.append(c, `Nella scaletta "${s.n}"`); z.append(l); }
+  const r = el('div', 'riga2'), i = el('input'), b = el('button', 'vuoto', 'Crea'); i.type = 'text'; i.placeholder = 'Nuova scaletta'; i.setAttribute('aria-label', 'Nome della nuova scaletta'); b.onclick = () => { const n = i.value.trim(); if (!n) return i.focus(); lib.scal.push({ n, ids: [e.id] }); salvaLib(); elenca(); }; r.append(i, b); z.append(r);
+  if (e.mio) { const x = el('button', 'vuoto', 'Elimina la canzone'); x.style.marginTop = '8px'; x.onclick = () => { if (!x.dataset.ok) { x.dataset.ok = 1; x.textContent = 'Sicuro? Tocca ancora per eliminarla'; return; } tue = tue.filter(q => q.id !== e.id); inDb(s => s.delete(e.id)).catch(() => {}); lib.pref = lib.pref.filter(q => q !== e.id); lib.scal.forEach(s => { s.ids = s.ids.filter(q => q !== e.id); }); delete lib.uso[e.id]; salvaLib(); if (opz.brano === e.id) { opz.brano = 'inno'; salvaOpz(); } elenca(); }; z.append(x); }
+  return z;
+}
+function elenca() {
+  const L = $('#lista'), tutti = tuttiBrani(), perId = new Map(tutti.map(e => [e.id, e])), q = pulito($('#bCerca').value), aA = $('#bAcc').value, cA = $('#bCapo').value; L.textContent = '';
+  $('#bViste').textContent = ''; for (const [k, n] of VISTE) { const b = el('button', '', n); b.setAttribute('aria-pressed', !q && k === vistaB); b.onclick = () => { vistaB = k; apertoB = null; $('#bCerca').value = ''; elenca(); b.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); }; $('#bViste').append(b); }
+  // i filtri compaiono solo se servono: qualche brano con altra accordatura o capotasto
+  const acc = [...new Set(tutti.map(e => e.acc).filter(Boolean))]; $('#bFiltri').hidden = !(acc.length || tutti.some(e => e.capo)) || vistaB === 'scal' && !q;
+  const sA = $('#bAcc'); sA.textContent = ''; sA.add(new Option('Ogni accordatura', '')); sA.add(new Option('Standard', '-')); acc.forEach(a => sA.add(new Option(a[0].toUpperCase() + a.slice(1), a))); sA.value = [...sA.options].some(o => o.value === aA) ? aA : '';
+  const va = e => (!sA.value || (sA.value === '-' ? !e.acc : e.acc === sA.value)) && (!cA || (cA === 'si') === !!e.capo);
+  const metti = (v, t) => { v = v.filter(va); if (!v.length) return 0; if (t) L.append(el('h2', '', t)); v.forEach(e => L.append(rigaBrano(e))); return v.length; }, vuoto = t => L.append(el('p', 'nota', t));
+  if (q) { if (!metti(tutti.filter(e => pulito(e.titolo + ' ' + e.autore).includes(q)))) vuoto('Nessun brano con questo nome. Puoi aggiungerlo con il pulsante qui sotto.'); return; }
+  if (vistaB === 'pref') { if (!metti(lib.pref.map(i => perId.get(i)).filter(Boolean))) vuoto('Tocca la stella accanto a un brano per ritrovarlo qui.'); return; }
+  if (vistaB === 'rec' || vistaB === 'uso') { const v = tutti.filter(e => lib.uso[e.id]?.[vistaB === 'rec' ? 't' : 'n']).sort((a, b) => vistaB === 'rec' ? lib.uso[b.id].t - lib.uso[a.id].t : lib.uso[b.id].n - lib.uso[a.id].n).slice(0, 30); if (!metti(v)) vuoto(vistaB === 'rec' ? 'Qui trovi i brani che hai aperto per ultimi.' : 'Qui trovi i brani che suoni di più, contati ogni volta che premi Suona.'); return; }
+  if (vistaB === 'scal') return elencaScalette(L, perId, vuoto);
+  if (vistaB === 'art') {
+    const m = new Map(); for (const e of tutti.filter(va)) { const n = artista(e); if (!m.has(n)) m.set(n, []); m.get(n).push(e); } let let0 = '';
+    for (const [n, v] of [...m].sort((a, b) => a[0].localeCompare(b[0], 'it', { sensitivity: 'base' }))) { const c = n[0].normalize('NFD')[0].toUpperCase(); if (c !== let0) { let0 = c; L.append(el('h2', '', c)); } const d = el('details'), s = el('summary', '', n); s.append(el('small', '', v.length === 1 ? '1 brano' : `${v.length} brani`)); d.append(s); if (v.some(e => e.id === apertoB)) d.open = true; v.forEach(e => d.append(rigaBrano(e))); L.append(d); }
+    if (!m.size) vuoto('Nessun brano con questi filtri.'); return;
+  }
+  elencaDaAggiungere(L); let n = metti(tutti.filter(e => e.mio), 'Le tue canzoni');
+  for (const l of new Set(ELENCO.map(e => e.livello))) n += metti(tutti.filter(e => !e.mio && e.livello === l), l); if (!n) vuoto('Nessun brano con questi filtri.');
+}
+function elencaScalette(L, perId, vuoto) {
+  if (!lib.scal.length) vuoto('Una scaletta è una lista di brani in ordine, per esempio per una serata. Creane una qui, poi aggiungi i brani con i tre puntini accanto al titolo.');
+  lib.scal.forEach((s, k) => {
+    L.append(el('h2', '', s.n)); const v = s.ids.filter(i => perId.has(i)); if (!v.length) vuoto('Ancora vuota: aggiungi i brani con i tre puntini accanto al titolo.');
+    v.forEach((id, j) => L.append(rigaBrano(perId.get(id), [...(j ? [icona(ICO.su, 'Sposta su', () => { [v[j - 1], v[j]] = [v[j], v[j - 1]]; s.ids = v; salvaLib(); elenca(); })] : []), icona(ICO.via, 'Togli dalla scaletta', () => { s.ids = v.filter(x => x !== id); salvaLib(); elenca(); })])));
+    const x = el('button', 'voce', 'Elimina scaletta'); x.style.color = 'var(--salvia)'; x.style.marginLeft = '-11px'; x.onclick = () => { if (!x.dataset.ok) { x.dataset.ok = 1; x.textContent = 'Sicuro? I brani restano'; return; } lib.scal.splice(k, 1); salvaLib(); elenca(); }; L.append(x);
+  });
+  const r = el('div', 'sotto'), w = el('div', 'riga2'), i = el('input'), b = el('button', 'vuoto', 'Crea'); r.style.cssText = 'margin-top:16px;border-radius:9px;padding-top:4px'; i.type = 'text'; i.placeholder = 'Nuova scaletta'; i.setAttribute('aria-label', 'Nome della nuova scaletta'); b.onclick = () => { const n = i.value.trim(); if (!n) return i.focus(); lib.scal.push({ n, ids: [] }); salvaLib(); elenca(); }; w.append(i, b); r.append(w); L.append(r);
 }
 /* ---------- importazione ---------- */
 const pulito = s => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
@@ -230,9 +278,12 @@ function mostraHome() {
   passoVetrina(); fermaVetrina(); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) vetrina = setInterval(() => { if (!document.hidden && !$('dialog[open]')) passoVetrina(); }, 2600);
 }
 // così il tasto indietro del telefono chiude il foglio invece di uscire dall'app
-$('#home').addEventListener('click', e => { if (/hBrani|hAggiungi|hOpz/.test(e.target.closest('button')?.id) && !history.state?.dentro) history.pushState({ dentro: true }, ''); }, true);
+$('#home').addEventListener('click', e => { if (/hBrani|hAggiungi|hOpz|hAcco$|hMetro/.test(e.target.closest('button')?.id) && !history.state?.dentro) history.pushState({ dentro: true }, ''); }, true);
 $('#hRiprendi').onclick = () => apri(opz.brano);
 $('#hBrani').onclick = () => { elenca(); $('#dBrani').showModal(); };
+$('#bCerca').oninput = () => { apertoB = null; elenca(); }; $('#bAcc').onchange = $('#bCapo').onchange = elenca;
+const apriAcco = accordatore($, mem.leggi, mem.scrivi, () => modo === 'brano' ? brano : null), apriMetro = metronomo($, mem.leggi, mem.scrivi);
+$('#hAcco').onclick = apriAcco; $('#hMetro').onclick = apriMetro; $('#oAcco').onclick = () => { ferma(); $('#dOpz').close(); apriAcco(); }; $('#oMetro').onclick = () => { ferma(); $('#dOpz').close(); apriMetro(); };
 $('#hAccordi').onclick = () => { cambiaModo('accordi'); mostraAcc(false); };
 $('#hAggiungi').onclick = () => apriImporta('');
 $('#btLic').onclick = async () => { $('#dLic').showModal(); $('#testoLic').textContent = await fetch('licenze.txt').then(r => r.text()).catch(() => 'Testo non disponibile.'); };

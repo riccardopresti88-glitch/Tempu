@@ -5,6 +5,7 @@ App per imparare le canzoni alla chitarra: il tab scorre e una mano in 3D mostra
 - `app/musica.js`: accordi, calcolo delle dita più comode, lettura di tab, accordi e file Guitar Pro
 - `app/scena.js`: chitarra e mano in 3D (three.js)
 - `app/suono.js`: suono della corda, calcolato nel telefono
+- `app/strumenti.js`: accordatore con il microfono e metronomo
 - `app/brani.js`: brani di pubblico dominio e tradizionali
 
 Funziona senza rete. Le canzoni importate restano solo nel telefono.

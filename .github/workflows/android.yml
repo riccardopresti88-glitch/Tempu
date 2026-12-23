@@ -44,6 +44,10 @@ jobs:
           JSON
           npx cap add android
           npx cap sync android
+          # microfono per l'accordatore
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#&\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-feature android:name="android.hardware.microphone" android:required="false" />#' "$M"
+          grep -q RECORD_AUDIO "$M"
 
       - name: Icona e versione
         run: |
